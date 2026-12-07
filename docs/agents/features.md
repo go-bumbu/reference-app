@@ -64,7 +64,7 @@ already catalogued with a direction in `TODO.md`. Layering and decisions: [archi
 | Go docs linters: doc comments on every package and exported name, ending in a period; common misspellings | Implemented | `revive` rules `exported` and `package-comments` (whole module, `internal/` included), `godot` (`scope: declarations`), `misspell` in `.golangci.yaml`, run by `make lint` (in `verify`) — [testing.md](testing.md) → "Lint" |
 | Coverage gate: per package and total, with exclusions | Implemented | `make coverage`: `go-test-coverage` (`tools/go.mod`) with `.testcoverage.yml` — 70% per package, 85% total over `internal/` and `libs/`, `app/` and `main.go` excluded — [testing.md](testing.md) |
 | docker compose setup | Not implemented | `TODO.md` → "pending" |
-| Layer rules enforced in lint | Not implemented | `.go-deps-view.config` only visualizes; depguard planned in `TODO.md` |
+| Layer rules enforced in lint | Implemented | two `depguard` rules in `.golangci.yaml` (`internal/` and `libs/` never import `app/` or `internal/`), run by `make lint` (in `verify`); `.go-deps-view.config` visualizes the tiers — [architecture.md](architecture.md) → "Layering" |
 
 ## Not implemented (catalogued in TODO.md)
 

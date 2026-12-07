@@ -62,14 +62,16 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
   in the module, `internal/` included (a module's exported names are its API); `godot` wants doc comments
   (`scope: declarations`, not inline comments) to end in a period; `misspell` flags common English misspellings. A doc
   comment is a sentence that starts with the name and says what it does. Initialisms are upper case (`BindIP`,
-  `attachAPIV0`); a config field keeps its old key with a `config:"..."` tag. A `//nolint` must name the linter and
-  explain itself — fix the code instead when you can. The `formatters:` of `.golangci.yaml` are part of the same run:
-  `gofumpt` (a stricter `gofmt`) and `gci` with the import groups standard library, third party, then this module
-  (`localmodule`, read from `go.mod`, so a copied project needs no rename). A formatting issue fails `make lint`; run
-  `make fmt` to fix it (`golangci-lint fmt --diff` shows the change first). No `goimports`: as a check it adds nothing
-  over `gci`, since the compiler already rejects unused or missing imports. The list of a failing run is complete:
-  `issues.max-same-issues` and `issues.max-issues-per-linter` are `0` (no limit). The defaults hide all but 3 issues
-  with the same text, and every formatter issue has the same text.
+  `attachAPIV0`); a config field keeps its old key with a `config:"..."` tag. The architecture linter: `depguard` fails
+  an import that breaks a layer (a file under `internal/` or `libs/` importing `app/` or `internal/`); the rules, and
+  what to change when a module grows subpackages, are in [architecture.md](architecture.md) → "Layering". A `//nolint`
+  must name the linter and explain itself — fix the code instead when you can. The `formatters:` of `.golangci.yaml` are
+  part of the same run: `gofumpt` (a stricter `gofmt`) and `gci` with the import groups standard library, third party,
+  then this module (`localmodule`, read from `go.mod`, so a copied project needs no rename). A formatting issue fails
+  `make lint`; run `make fmt` to fix it (`golangci-lint fmt --diff` shows the change first). No `goimports`: as a check
+  it adds nothing over `gci`, since the compiler already rejects unused or missing imports. The list of a failing run is
+  complete: `issues.max-same-issues` and `issues.max-issues-per-linter` are `0` (no limit). The defaults hide all but 3
+  issues with the same text, and every formatter issue has the same text.
 - **Fuzzing**: the parsers of untrusted input have fuzz targets: `FuzzParse` (`libs/keyscope`: no panic, errors
   are `*ParseError`, a grant parses back from its `Scopes`) and `FuzzValidateCron` (`internal/jobs`: no panic, the
   normalized cron validates again to itself). The deterministic gate is their seed corpus: the `f.Add` seeds plus the

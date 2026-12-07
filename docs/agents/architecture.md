@@ -33,7 +33,18 @@ Start here, then read the topic doc for the area you change:
                (external: go-bumbu/db/gormdb, go-bumbu/http (middleware, problemjson, spa), go-bumbu/config, go-bumbu/tempo, ...)
 
 Dependencies only point down: `app/` → `internal/` → `libs/`. `.go-deps-view.config` lays the graph out along these
-tiers for [go-deps-view](https://github.com/candy-tools/go-deps-view); nothing enforces them in lint yet (see debt).
+tiers for [go-deps-view](https://github.com/candy-tools/go-deps-view). `make lint` enforces them with two `depguard`
+rules in `.golangci.yaml`, tests included: a file under `internal/` and a file under `libs/` import nothing from
+`<module>/app` or `<module>/internal`. depguard applies every rule whose files match, so the two rules guard a new
+module or lib with no change. Each module is one package, so the `internal` rule also stops a module from importing
+another. It also flags a module's external test package (`package notes_test`) importing the module itself; every
+module test is an in-package test today. No rule covers `app/` (sharing inside it is fine) or `libs/` importing
+`libs/`. The rules are written by hand: `.go-deps-view.config` cannot express module-to-module rules.
+
+When a module grows subpackages (say `internal/jobs/cron`), the `internal` rule flags its imports of them. Exclude the
+module from the catch-all (`"!**/internal/jobs/**"` under its `files`) and give it its own `list-mode: lax` rule
+with the same two deny entries plus `allow: [<module>/internal/jobs]`: in lax mode the longer allow wins over the
+deny, so the module imports its own subpackages and still no other module.
 
 - **`app/` is glue, never business logic.** It instantiates shared resources (logger, db), wires modules into
   handlers, and translates requests or triggers into module calls. Sharing inside `app/` is fine: one handlers
@@ -91,11 +102,11 @@ All settled at bootstrap (2026-11-09, commit `650c99c`) unless dated otherwise.
   rule where it is registered, and the scope model is the agnostic `libs/keyscope` —
   [auth-and-tenancy.md](auth-and-tenancy.md). Per-route declarations replace codex's central allowlist; reviewing
   that choice is in `TODO.md`.
-- **Placeholders a copy must rename** are marked `// TODO replace` (`appName`, `EnvVarPrefix`, `problemBaseURI`).
+- **Placeholders a copy must rename** are marked `// TODO replace` (`appName`, `EnvVarPrefix`, `problemBaseURI`),
+  or `# TODO replace` in YAML (the module path in the `depguard` rules of `.golangci.yaml`).
 
 ## Known debt
 
-- Layer rules are documented and visualized, not enforced: depguard (or go-arch-lint) is planned in `TODO.md`.
 - CI runs `make verify` but never Postgres: `make test-alldbs` stays local — [testing.md](testing.md).
 - Schema changes rely on GORM `AutoMigrate` only; there are no versioned migrations — [database.md](database.md).
 - `/health` and `/ready` always answer `OK` — [server-lifecycle.md](server-lifecycle.md).

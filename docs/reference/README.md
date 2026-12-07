@@ -41,7 +41,7 @@ point into that app. Copy the pattern when your app has the need, not before.
 
 | What | Where |
 |---|---|
-| Go module path | `go.mod` and every import (`go mod edit -module`, then replace the old path in `*.go`) |
+| Go module path | `go.mod` and every import (`go mod edit -module`, then replace the old path in `*.go`); the `depguard` deny entries of `.golangci.yaml` — marked `# TODO replace` |
 | Tools module path (`<module>/tools`) | `tools/go.mod` (`go -C tools mod edit -module <module>/tools`) |
 | `appName` (binary name; `/etc/<app>/config.yaml`; default SQLite path) | `app/cmd/root.go` — marked `// TODO replace` |
 | `EnvVarPrefix` (`REFAPP_*`) | `app/cmd/config.go` — marked `// TODO replace`; also `Makefile` `run` target and the comments in `zarf/*.yaml` |

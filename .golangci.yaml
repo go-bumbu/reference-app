@@ -34,6 +34,8 @@ linters:
     # docs (revive's exported and package-comments rules check the doc comments)
     - godot # a doc comment that does not end in a period
     - misspell # a commonly misspelled English word in a comment or string
+    # architecture
+    - depguard # an import that breaks a layer: internal/ and libs/ never import app/ or internal/ (see settings)
 
   # table-driven tests are naturally branchy: skip complexity linters on test files
   exclusions:
@@ -75,6 +77,31 @@ linters:
     godot:
       # doc comments only; inline comments are notes, not sentences
       scope: declarations
+    depguard:
+      # The layer rules of docs/agents/architecture.md: app/ → internal/ → libs/. depguard applies every rule whose
+      # files match, so these two rules guard every new module and lib. A deny pkg is a prefix: it covers every
+      # package below it. Each module is one package, so the internal rule also stops a module from importing another;
+      # a module that grows subpackages needs its own rule (see architecture.md → "Layering"). No rule for app/, where
+      # sharing is fine, or for libs/ importing libs/. Tests get no exemption.
+      rules:
+        internal:
+          list-mode: lax # allowed unless denied
+          files:
+            - "**/internal/**"
+          deny:
+            - pkg: github.com/go-bumbu/reference-app/app # TODO replace the module path
+              desc: "layers: a module never imports app/; declare an interface, app/ passes the implementation in"
+            - pkg: github.com/go-bumbu/reference-app/internal # TODO replace the module path
+              desc: "layers: a module never imports another; declare an interface, app/ passes the implementation in"
+        libs:
+          list-mode: lax # allowed unless denied
+          files:
+            - "**/libs/**"
+          deny:
+            - pkg: github.com/go-bumbu/reference-app/app # TODO replace the module path
+              desc: "layers: a lib never imports app/; inject app-specific values through its Cfg or an interface"
+            - pkg: github.com/go-bumbu/reference-app/internal # TODO replace the module path
+              desc: "layers: a lib never imports internal/; inject app-specific values through its Cfg or an interface"
 
 # `golangci-lint run` (make lint) reports unformatted files as issues; `golangci-lint fmt` (make fmt) rewrites them.
 formatters:
