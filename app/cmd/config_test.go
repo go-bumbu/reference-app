@@ -116,7 +116,8 @@ func TestGetAppCfgFileAndEnv(t *testing.T) {
 }
 
 // TestGetAppCfgBindIPKeys pins the BindIp key of both servers: the Go fields are
-// BindIP, and their config tag keeps the YAML key and the env var name as they were.
+// BindIP, and their config tag keeps the YAML key BindIp. The env var name is upper
+// case with or without the tag, so the env subtest pins the names.
 func TestGetAppCfgBindIPKeys(t *testing.T) {
 	t.Run("from the config file", func(t *testing.T) {
 		file := filepath.Join(t.TempDir(), "config.yaml")

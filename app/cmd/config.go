@@ -39,7 +39,8 @@ type Env struct {
 
 // serverCfg configures the main HTTP server.
 type serverCfg struct {
-	// BindIP keeps the config key BindIp (and the env var REFAPP_SERVER_BINDIP).
+	// The tag keeps the YAML key BindIp. The env var REFAPP_SERVER_BINDIP is upper
+	// case either way.
 	BindIP string `config:"BindIp"`
 	Port   int
 	// TrustedProxies are the CIDRs or bare IPs of the reverse proxies in front
@@ -58,7 +59,8 @@ func (c serverCfg) Addr() string {
 // Enabled false means the server is never started at all.
 type obsCfg struct {
 	Enabled bool
-	// BindIP keeps the config key BindIp (and the env var REFAPP_OBSERVABILITY_BINDIP).
+	// The tag keeps the YAML key BindIp. The env var REFAPP_OBSERVABILITY_BINDIP is
+	// upper case either way.
 	BindIP string `config:"BindIp"`
 	Port   int
 }
