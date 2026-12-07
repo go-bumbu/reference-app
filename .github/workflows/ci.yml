@@ -2,8 +2,9 @@
 # check added to verify reaches CI without a workflow change. verify runs every check and reports every failure, so
 # one job loses nothing to a job per check. Shows up on a PR as `ci / verify`.
 # PRs only: main is reached by merging a PR that already passed it, so neither a merge nor `make tag` reruns it.
-# Every step after the setup actions is a make target, so the tool versions come from one place: the Makefile,
-# tools/go.mod, go.mod and webui/.nvmrc. No tool action and no install step of its own.
+# Every step after the setup and cache actions is a make target, so the tool versions come from one place: the
+# Makefile, tools/go.mod, go.mod and webui/.nvmrc. No tool action and no install step of its own. The one other step
+# registers a problem matcher, which runs nothing.
 name: ci
 
 on:
@@ -39,6 +40,24 @@ jobs:
 
       - name: Install web UI dependencies
         run: make ui-prepare
+
+      - name: Read the golangci-lint version
+        id: golangci-lint
+        run: echo "version=$(make -s print-GOLANGCI_LINT_VERSION)" >> "$GITHUB_OUTPUT"
+
+      # golangci-lint's analysis cache, one entry per linter version and go.sum. New dependencies restore the latest
+      # entry of the same linter version, whose results for unchanged packages still apply; a new version starts empty.
+      - name: Cache the golangci-lint analysis
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/golangci-lint
+          key: golangci-lint-${{ runner.os }}-${{ steps.golangci-lint.outputs.version }}-${{ hashFiles('go.sum') }}
+          restore-keys: golangci-lint-${{ runner.os }}-${{ steps.golangci-lint.outputs.version }}-
+
+      # Turns the `file:line:col: message (linter)` lines make lint prints inside make verify into inline PR
+      # annotations.
+      - name: Annotate golangci-lint issues
+        run: echo "::add-matcher::.github/golangci-lint-matcher.json"
 
       - name: Verify
         run: make verify

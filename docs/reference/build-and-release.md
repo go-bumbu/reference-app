@@ -2,9 +2,9 @@
 
 How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webui/.nvmrc`, `.golangci.yaml`,
 `.spectral.yaml`, `_typos.toml`, `.testcoverage.yml`, `zarf/allowedLicenses.json`,
-`.github/workflows/{ci,release,fuzz}.yml`, both `.goreleaser*.yaml` files and `zarf/{packaging,docker}/`. Then apply the
-renames in [README.md](README.md). Background: [../agents/testing.md](../agents/testing.md) and
-[../agents/releasing.md](../agents/releasing.md).
+`.github/workflows/{ci,release,fuzz}.yml`, `.github/golangci-lint-matcher.json`, both `.goreleaser*.yaml` files and
+`zarf/{packaging,docker}/`. Then apply the renames in [README.md](README.md). Background:
+[../agents/testing.md](../agents/testing.md) and [../agents/releasing.md](../agents/releasing.md).
 
 ## Local gates
 
@@ -100,7 +100,11 @@ repo when you copy it:
   with its fix, so the workflow needs only `contents: read`. Its actions are pinned to commit SHAs.
 - Every `run:` step of `ci.yml` is a make target, with the same pinned tools as a local run, and no step uses a tool
   action (such as golangci-lint-action) or an install step of its own, so CI and local cannot drift. Keep it that
-  way: a tool version or a CI-only check written into a workflow drifts from the local one.
+  way: a tool version or a CI-only check written into a workflow drifts from the local one. The one exception runs
+  nothing: it registers the problem matcher `.github/golangci-lint-matcher.json` (`echo "::add-matcher::…"`) before
+  `make verify`, so the `file:line:col: message (linter)` lines of `make lint` show as inline PR annotations.
+- `ci.yml` caches golangci-lint's analysis (`~/.cache/golangci-lint`) with `actions/cache`, keyed on the pin
+  (`make -s print-GOLANGCI_LINT_VERSION`) and the `go.sum` hash, so a lint run rechecks only what changed.
 - When the repo grows a second component (a desktop app, a website), add its checks to `make verify`, so the one
   `ci / verify` job runs them too. *(aether instead gives each component its own workflow: `server.yml`,
   `webui.yml`, `player.yml`)*
