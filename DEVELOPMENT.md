@@ -33,7 +33,7 @@ make lint-actions   # actionlint and zizmor on the GitHub workflows of .github/w
 make spell          # typos on docs and code (allowed words in _typos.toml)
 make secrets        # gitleaks on the working tree, untracked files included (config in .gitleaks.toml)
 make secrets-range BASE=main  # gitleaks on the commits BASE..HEAD, as CI does with BASE=HEAD^1 on the PR merge commit
-make vuln           # govulncheck: known vulnerabilities the code reaches, per release platform, on the Go of go.mod's toolchain line (not in verify; daily in CI, and in make tag)
+make vuln           # govulncheck: known vulnerabilities the code reaches, per release platform, on the Go of go.mod's toolchain line, or of its go line without one (not in verify; daily in CI, and in make tag)
 make tools          # download the pinned tools into bin/
 make spec-lint      # lint the OpenAPI spec with spectral
 make ui-test        # web UI type check and unit tests
