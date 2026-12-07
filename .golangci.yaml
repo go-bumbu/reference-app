@@ -30,6 +30,7 @@ linters:
     - errname # error types named XxxError, sentinel errors named ErrXxx
     # tests
     - tparallel # t.Parallel() in only some of a test's subtests, or only in the parent
+    - thelper # a helper taking *testing.T that does not call t.Helper() first, takes t later than first, or names it not t
     # docs (revive's exported and package-comments rules check the doc comments)
     - godot # a doc comment that does not end in a period
     - misspell # a commonly misspelled English word in a comment or string
@@ -42,6 +43,12 @@ linters:
           - gocyclo
           - gocognit
           - nestif
+      # the test bodies passed to forEachDB are tests, not helpers: t.Helper() in them would move every failure line
+      # to forEachDB. thelper's settings cannot spare them alone (test.begin off stops flagging real helpers too).
+      - path: '(.+)_test\.go'
+        source: '^\s*forEachDB\(t, func\(t \*testing\.T, db \*gorm\.DB\) \{$'
+        linters:
+          - thelper
 
   settings:
     nolintlint:

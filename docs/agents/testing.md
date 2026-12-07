@@ -55,7 +55,10 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
   `revive` (its default rules), `modernize` (the code Go 1.26 writes
   shorter: `new(expr)`, `errors.AsType`, `WaitGroup.Go`, range over an int), `intrange`, `perfsprint`,
   `usestdlibvars`, `unconvert`, `unparam` and `errname` (error types end in `Error`, sentinels start with `Err`).
-  The test linter `tparallel` flags `t.Parallel()` called in only some subtests of a test, or only in the parent.
+  The test linters: `tparallel` flags `t.Parallel()` called in only some subtests of a test, or only in the parent;
+  `thelper` wants a helper that takes `*testing.T` to call `t.Helper()` first. One `exclusions.rules` entry spares
+  the test bodies passed to `forEachDB` (matched by their `forEachDB(t, func(t *testing.T, db *gorm.DB) {` line):
+  they are tests, and `t.Helper()` in them would report every failure at the `forEachDB` line.
   The docs linters: `revive`'s default rules `exported` and `package-comments` want a doc comment on every package
   and every exported name in the module, `internal/` included (a module's exported names are its API); `godot`
   wants doc comments (`scope: declarations`, not inline comments) to end in a period; `misspell` flags common English
