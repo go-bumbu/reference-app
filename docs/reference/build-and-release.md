@@ -1,9 +1,10 @@
 # Build and release — verify gates, CI and release process, goreleaser, deb, container image
 
 How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webui/.nvmrc`, `.golangci.yaml`,
-`.spectral.yaml`, `_typos.toml`, `.testcoverage.yml`, `zarf/allowedLicenses.json`, `.github/workflows/{ci,release,fuzz}.yml`, both `.goreleaser*.yaml` files and
-`zarf/{packaging,docker}/`. Then apply the renames in [README.md](README.md). Background:
-[../agents/testing.md](../agents/testing.md) and [../agents/releasing.md](../agents/releasing.md).
+`.spectral.yaml`, `_typos.toml`, `.testcoverage.yml`, `zarf/allowedLicenses.json`,
+`.github/workflows/{ci,release,fuzz}.yml`, both `.goreleaser*.yaml` files and `zarf/{packaging,docker}/`. Then apply the
+renames in [README.md](README.md). Background: [../agents/testing.md](../agents/testing.md) and
+[../agents/releasing.md](../agents/releasing.md).
 
 ## Local gates
 
@@ -50,11 +51,11 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webu
   `go tool -modfile=tools/go.mod`.
 - **Tool pins**: the Makefile pins golangci-lint, goreleaser, shellcheck and typos as `*_VERSION` variables;
   `make tools` downloads their release binaries into `bin/` with the version in the file name, checked against the
-  release's checksums, and the targets that use them fetch them on first use. shellcheck and typos publish no
-  checksums file, so their sha256 per platform is pinned next to the version (`SHELLCHECK_SHA256_<os>_<arch>`,
-  `TYPOS_SHA256_<os>_<arch>`): update those with the version. `make print-VAR` prints a pin or path for CI. Add `/bin/` to your
-  `.gitignore`: `make tag` and goreleaser refuse a dirty tree. Go tools go in `tools/go.mod`, spectral's version in
-  `SPECTRAL_VERSION` (run through npx), and Node's in `webui/.nvmrc`, which setup-node reads through
+  release's checksums, and the targets that use them fetch them on first use. shellcheck and typos publish no checksums
+  file, so their sha256 per platform is pinned next to the version (`SHELLCHECK_SHA256_<os>_<arch>`,
+  `TYPOS_SHA256_<os>_<arch>`): update those with the version. `make print-VAR` prints a pin or path for CI. Add `/bin/`
+  to your `.gitignore`: `make tag` and goreleaser refuse a dirty tree. Go tools go in `tools/go.mod`, spectral's version
+  in `SPECTRAL_VERSION` (run through npx), and Node's in `webui/.nvmrc`, which setup-node reads through
   `node-version-file`. The workflows hold no tool version of their own: they run `make tools` and the make targets.
 - `verify` runs every target, collects the failures and fails at the end, so one run reports all of them.
 - `make test` writes one cover profile and `make coverage` gates on it, so `verify` runs the suite once.
