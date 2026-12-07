@@ -92,7 +92,8 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
 ## CI vs local
 
 CI (`.github/workflows/ci.yml`, the `ci / verify` check) runs on every PR, and only on PRs (a merge to `main` is
-not re-checked; it already passed as a PR). Its one job sets up Go (`go-version-file: go.mod`) and Node
+not re-checked; it already passed as a PR). `make tag` runs `make verify` locally on the commit it tags, before it
+creates the tag ([releasing.md](releasing.md)); the pre-commit hook runs the shorter `make check`. Its one job sets up Go (`go-version-file: go.mod`) and Node
 (`node-version-file: webui/.nvmrc`), then runs `make tools`, `make ui-prepare`, `make verify` and, also after a
 failing verify, `make secrets-range BASE=<PR base sha>`, which needs the checkout's whole history (`fetch-depth: 0`).
 `secrets-range` is the one check outside `verify`, since only a PR has a base to compare with; run it locally with

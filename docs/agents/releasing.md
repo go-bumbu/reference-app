@@ -3,14 +3,17 @@
 Releases are built in CI by goreleaser when a `v*.*.*` tag is pushed. This doc covers the mechanics and the traps;
 the gates a change must pass first are in [testing.md](testing.md).
 
-    make tag version="v1.2.3"   # on main with a clean tree; (re)creates and pushes the tag
+    make tag version="v1.2.3"   # on main with a clean tree; runs make verify, then (re)creates and pushes the tag
 
-- `make tag` refuses unless you are on `main`, the tree is clean (`check-git-clean`: `git status --porcelain` is
-  empty, so untracked files block a tag too; it lists the dirty files), and the version looks like
-  `v1.2.3` (optionally `-rc.1`). It **does not run `make verify`**: a release is cut from a `main` built from PRs that
-  already passed the `ci` workflow, which runs `make verify` (on PRs only, not on `main` or tags). The `fuzz` workflow
-  runs on a schedule and on demand and is no release gate ([testing.md](testing.md), Fuzzing). It deletes and
-  re-pushes an existing tag of the same name — never re-tag a version that has been published.
+- `make tag` runs its checks one after the other and stops at the first that fails: the version looks like `v1.2.3`
+  (optionally `-rc.1`), you are on `main` (`check-branch`), the tree is clean (`check-git-clean`:
+  `git status --porcelain` is empty, so untracked files block a tag too; it lists the dirty files), then
+  **`make verify`** runs in full. The `ci` workflow ran `make verify` on every PR that built this `main` (on PRs only,
+  not on `main` or tags); `make tag` runs it once more on the exact commit it tags, which needs the local setup of
+  `verify` (`make ui-prepare` once). It tags the commit HEAD was when `make tag` started, not a commit made while
+  verify ran. The `fuzz` workflow runs on a schedule and on demand and is no release gate ([testing.md](testing.md),
+  Fuzzing). It deletes and re-pushes an existing tag of the same name — never re-tag a version that has been
+  published.
 - Never tag or push on your own; releasing is the maintainer's call.
 
 ## What the tag publishes (`.github/workflows/release.yml`)

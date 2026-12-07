@@ -126,9 +126,11 @@ Try the whole release locally without publishing:
 Releases are built in CI by goreleaser, triggered by pushing a `v*.*.*` tag:
 
 ```sh
-make tag version="v1.2.3"   # on main with a clean tree; (re)creates and pushes the tag
+make tag version="v1.2.3"   # on main with a clean tree; runs make verify, then (re)creates and pushes the tag
 ```
 
-`make tag` does **not** run `make verify`; `main` only receives merged PRs, which the `ci` workflow (`make verify`) already gated.
+`make tag` checks the version format, that you are on `main` and that the tree is clean, then runs `make verify` on
+the commit it tags, and tags only when every check passed. `main` only receives merged PRs, which the `ci` workflow
+(`make verify`) already gated; this runs the same gates once more on the commit that becomes the release.
 On the tag, `.github/workflows/release.yml` builds the zips, debs and container image with goreleaser. What each
 artifact contains, and the traps, are in [docs/agents/releasing.md](docs/agents/releasing.md).

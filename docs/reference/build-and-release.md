@@ -78,18 +78,22 @@ The path from a change to a published release:
 1. **Open a PR.** The `ci` workflow runs `make verify` on it. Run `make verify` locally first: it is the same run.
 2. **Merge.** Squash-merge once every check is green. `main` gets no CI run of its own. It only receives merged
    PRs, so a green PR stands in for a green `main`.
-3. **Tag.** `make tag version="vX.Y.Z"` on an up-to-date `main` creates and pushes an annotated tag.
+3. **Tag.** `make tag version="vX.Y.Z"` on an up-to-date `main` runs `make verify`, then creates and pushes an
+   annotated tag on the commit it verified.
 4. **Release.** The tag starts `release.yml`, which builds and publishes with goreleaser. It runs no tests,
-   because the PRs that built this `main` already did.
+   because the PRs that built this `main` already did, and `make tag` verified the tagged commit.
 
-Every check runs once, on the PR. That only holds while nothing reaches `main` without a PR, so set this up on the
-repo when you copy it:
+CI runs every check once, on the PR, and `make tag` runs them again locally on the commit it tags. A green PR only
+stands in for a green `main` while nothing reaches `main` without a PR, so set this up on the repo when you copy it:
 
 - **Protect `main`**: no direct pushes, and require the `ci / verify` check before merging.
 - **Require the branch to be up to date before merging**, or use a merge queue. Otherwise two PRs that each pass
   can break `main` together, and nothing notices until the next PR runs.
-- Keep `make tag`'s guards. It refuses off `main`, with a dirty tree (untracked files included), or with a version outside `vX.Y.Z[-pre]`,
-  because `release.yml` only fires on `v*.*.*` tags. It does not run `verify` itself.
+- Keep `make tag`'s guards. It refuses with a version outside `vX.Y.Z[-pre]` (because `release.yml` only fires on
+  `v*.*.*` tags), off `main`, or with a dirty tree (untracked files included), in that order, the cheap checks
+  first, and then runs `verify`. They are recipe lines, not prerequisites, which `make -j` could run in parallel. It
+  reads HEAD's SHA into a target-specific `TAG_SHA :=` before `verify` starts and tags that SHA, so a commit made
+  during a long `verify` is never tagged unverified.
 
 ### CI (`.github/workflows/`)
 

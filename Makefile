@@ -409,11 +409,21 @@ check-git-clean: # check the git tree is clean: no staged, unstaged or untracked
 		exit 1; \
 	fi
 
-tag: check-git-clean check-branch ## create a git tag to publish a new release
+# Runs the checks one after the other, the cheap ones first, and stops at the first that fails: the version format,
+# check-branch, check-git-clean, then the whole verify. They are recipe lines, not prerequisites, which make -j could
+# run in parallel. TAG_SHA is HEAD when make reads the Makefile, before verify starts, and the tag points at it, so a
+# commit made during a long verify is never tagged unverified. A simply expanded target-specific variable, so make -n
+# only prints the tag command, with the SHA in it.
+tag: TAG_SHA := $(shell git rev-parse --verify HEAD)
+tag: ## verify HEAD, then create and push the git tag that publishes a new release (main, clean tree)
 	@[ "${version}" ] || ( echo ">> version is not set, usage: make tag version=\"v1.2.3\" "; exit 1 )
 	@echo "$(version)" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$$' || ( echo ">> version \"$(version)\" must look like v1.2.3 (leading v): release.yml only publishes v*.*.* tags"; exit 1 )
+	@[ -n "$(TAG_SHA)" ] || ( echo "❌ could not read the HEAD commit"; exit 1 )
+	@$(MAKE) --no-print-directory check-branch
+	@$(MAKE) --no-print-directory check-git-clean
+	@$(MAKE) --no-print-directory verify
 	@git tag -d $(version) || true
-	@git tag -a $(version) -m "Release version: $(version)"
+	@git tag -a $(version) $(TAG_SHA) -m "Release version: $(version)"
 	@git push --delete origin $(version) || true
 	@git push origin $(version) || true
 
