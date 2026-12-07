@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"log/slog"
-	"strings"
 	"testing"
 	"time"
 )
@@ -12,8 +11,10 @@ import (
 func TestJSONHandlerWritesUTCTimes(t *testing.T) {
 	t.Parallel()
 
-	// A fixed zone east of UTC, so a local time and its UTC form differ, without changing time.Local.
-	at := time.Date(2026, time.March, 4, 10, 20, 30, 0, time.FixedZone("UTC+2", 2*60*60))
+	// A fixed zone east of UTC, so a local time and its UTC form differ, without changing time.Local. Nanoseconds,
+	// so a format that drops them shows.
+	at := time.Date(2026, time.March, 4, 10, 20, 30, 123456789, time.FixedZone("UTC+2", 2*60*60))
+	const want = "2026-03-04T08:20:30.123456789Z"
 
 	var buf bytes.Buffer
 	h := newJSONHandler(&buf, slog.LevelInfo)
@@ -29,32 +30,20 @@ func TestJSONHandlerWritesUTCTimes(t *testing.T) {
 		t.Fatalf("unmarshal %q: %v", buf.String(), err)
 	}
 
-	recTime, ok := got[slog.TimeKey].(string)
-	if !ok {
-		t.Fatalf("%s field = %#v, want a string", slog.TimeKey, got[slog.TimeKey])
+	if got[slog.TimeKey] != want {
+		t.Errorf("%s field = %#v, want %q", slog.TimeKey, got[slog.TimeKey], want)
 	}
-	if !strings.HasSuffix(recTime, "Z") {
-		t.Errorf("%s field = %q, want a UTC time ending in Z", slog.TimeKey, recTime)
-	}
-	parsed, err := time.Parse(time.RFC3339Nano, recTime)
-	if err != nil {
-		t.Fatalf("parse %s field %q: %v", slog.TimeKey, recTime, err)
-	}
-	if !parsed.Equal(at) {
-		t.Errorf("%s field = %v, want the instant %v", slog.TimeKey, parsed, at)
-	}
-
-	if want := "2026-03-04T08:20:30Z"; got["at"] != want {
+	if got["at"] != want {
 		t.Errorf("at attribute = %#v, want %q", got["at"], want)
 	}
 
-	// The formatter handler does not resolve a LogValuer, so the grouped time reaches the JSON handler as a
-	// time.Time with its +02:00 offset; ReplaceAttr must convert it whatever its key or group.
+	// A LogValuer resolves to a time.Time with its +02:00 offset; ReplaceAttr must convert it whatever its key or
+	// group.
 	group, ok := got["g"].(map[string]any)
 	if !ok {
 		t.Fatalf("g field = %#v, want an object", got["g"])
 	}
-	if want := "2026-03-04T08:20:30Z"; group["valuer"] != want {
+	if group["valuer"] != want {
 		t.Errorf("g.valuer attribute = %#v, want %q", group["valuer"], want)
 	}
 }

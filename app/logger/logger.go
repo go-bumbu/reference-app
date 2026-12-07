@@ -59,12 +59,11 @@ func GetDefault(level slog.Level) (*slog.Logger, error) {
 	return logger, nil
 }
 
-// newJSONHandler returns a handler that writes JSON records to w at the given level, with every time in UTC: the
-// formatter handler writes time.Time attributes as RFC 3339 strings, and ReplaceAttr converts every time value it
-// still sees, whatever its key or group: the record time, which the formatter handler passes through as it is, and a
-// time a slog.LogValuer resolves to, which the formatter handler does not resolve.
+// newJSONHandler returns a handler that writes JSON records to w at the given level, with every time in UTC and
+// RFC 3339 with nanoseconds, the format the JSON handler writes: ReplaceAttr converts every time value, whatever its
+// key or group, the record time and a time a slog.LogValuer resolves to included.
 func newJSONHandler(w io.Writer, level slog.Level) slog.Handler {
-	jsonHandler := slog.NewJSONHandler(w, &slog.HandlerOptions{
+	return slog.NewJSONHandler(w, &slog.HandlerOptions{
 		Level: level,
 		ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
 			if a.Value.Kind() == slog.KindTime {
@@ -73,12 +72,6 @@ func newJSONHandler(w io.Writer, level slog.Level) slog.Handler {
 			return a
 		},
 	})
-
-	// formatters
-	var fmts []slogformatter.Formatter
-	timeFmt := slogformatter.TimeFormatter(time.RFC3339, time.UTC)
-	fmts = append(fmts, timeFmt)
-	return slogformatter.NewFormatterHandler(fmts...)(jsonHandler)
 }
 
 // SilentLogger returns a logger that does not write any output.

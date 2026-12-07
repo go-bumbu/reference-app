@@ -59,8 +59,8 @@ Keep these behaviours:
 
 ## Logging (`app/logger`)
 
-- `log/slog` only. `GetDefault` uses a coloured console handler on a TTY, and JSON with RFC 3339 UTC times otherwise
-  (systemd, containers).
+- `log/slog` only. `GetDefault` uses a coloured console handler on a TTY, and JSON with RFC 3339 UTC times, nanoseconds
+  included, otherwise (systemd, containers).
 - Pass the `*slog.Logger` down from the composition root. Never use the global `slog` default in modules or libs.
 - Tag every line with `slog.String("component", "<area>")` (`startup`, `config`, `db`, `auth`, `<server name>`)
   so logs can be filtered by area.
