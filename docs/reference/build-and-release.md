@@ -28,21 +28,20 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webu
   and `main.go` are excluded, from the total too: `app/` is covered by router and process tests, which a
   per-package profile credits to the test's own package, so its numbers would only drag the total down. Raise the
   thresholds over time, and never lower them to get a green build.
-- **Lint**: the `standard` linters plus `gosec`, complexity limits (`gocyclo` 15, `gocognit` 15, `nestif` 6, all
-  skipped in tests), correctness linters (`errorlint`, `nilerr`, `nilnil`, `bodyclose`, `noctx`, `contextcheck`,
-  `rowserrcheck`, `sqlclosecheck`, `forcetypeassert`, `exhaustive`; tests included), idiom and modern Go linters
-  (`gocritic` with its default checks plus the `diagnostic` tag, `revive` with its default rules, `modernize`,
-  `intrange`, `perfsprint`, `usestdlibvars`, `unconvert`, `unparam`, `errname`; tests included), the test linters
-  `tparallel` and `thelper` (with an `exclusions.rules` entry for test bodies passed to a per-database runner such as
-  `forEachDB`, where `t.Helper()` would hide the failing line), docs linters (`revive`'s default rules `exported` and `package-comments` want a doc comment on every
-  package and exported name, `internal/` included; `godot` with `scope: declarations`; `misspell`), `depguard` with
-  the layer rules ([project-layout.md](project-layout.md) → "Making the tiers visible"; its deny entries name the
-  module path, marked `# TODO replace`), and `nolintlint` set so every `//nolint` names its linter and gives a
-  reason. The `formatters:`
-  section adds `gofumpt` and `gci` (groups: standard, default, `localmodule`) to the same run, so an unformatted
-  file fails `make lint`; `localmodule` reads the module path from `go.mod`, so nothing needs renaming. Set
-  `issues.max-same-issues` and `issues.max-issues-per-linter` to `0`, so a run lists every issue: the defaults hide
-  all but 3 issues with the same text, and every formatter issue has the same text.
+- **Lint**: the `standard` linters plus `gosec`, complexity limits (`gocyclo` 15, `gocognit` 15, `nestif` 6, all skipped
+  in tests), correctness linters (`errorlint`, `nilerr`, `nilnil`, `bodyclose`, `noctx`, `contextcheck`, `rowserrcheck`,
+  `sqlclosecheck`, `forcetypeassert`, `exhaustive`; tests included), idiom and modern Go linters (`gocritic` with its
+  default checks plus the `diagnostic` tag, `revive` with its default rules, `modernize`, `intrange`, `perfsprint`,
+  `usestdlibvars`, `unconvert`, `unparam`, `errname`; tests included), the test linters `tparallel` and `thelper` (with
+  an `exclusions.rules` entry for test bodies passed to a per-database runner such as `forEachDB`, where `t.Helper()`
+  would hide the failing line), docs linters (`revive`'s default rules `exported` and `package-comments` want a doc
+  comment on every package and exported name, `internal/` included; `godot` with `scope: declarations`; `misspell`),
+  `depguard` with the layer rules ([project-layout.md](project-layout.md) → "Making the tiers visible"; its deny entries
+  name the module path, marked `# TODO replace`), and `nolintlint` set so every `//nolint` names its linter and gives a
+  reason. The `formatters:` section adds `gofumpt` and `gci` (groups: standard, default, `localmodule`) to the same run,
+  so an unformatted file fails `make lint`; `localmodule` reads the module path from `go.mod`, so nothing needs
+  renaming. Set `issues.max-same-issues` and `issues.max-issues-per-linter` to `0`, so a run lists every issue: the
+  defaults hide all but 3 issues with the same text, and every formatter issue has the same text.
 - **License check**: `go-licence-detector` checks every module, indirect ones included, against
   `zarf/allowedLicenses.json`. Review the list for your project's license. It and `go-test-coverage` are pinned in
   `tools/go.mod`, a separate module that keeps tool dependencies out of the main `go.mod`, and run through
