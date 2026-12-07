@@ -17,6 +17,7 @@ import (
 	"github.com/go-bumbu/reference-app/internal/jobs"
 )
 
+// AppCfg is the configuration of the application: defaults, then the .env file, the config file and the env vars.
 type AppCfg struct {
 	Server serverCfg
 	Obs    obsCfg `config:"Observability"`
@@ -29,6 +30,7 @@ type AppCfg struct {
 	Msgs []Msg
 }
 
+// Env is the Env section of the config: the log level and the production mode.
 type Env struct {
 	LogLevel string
 	// Production masks API error bodies: no internal detail reaches the client.
@@ -166,13 +168,14 @@ func listenAddr(bindIP string, port int) string {
 	return bindIP + ":" + strconv.Itoa(port)
 }
 
+// Msg is a message of the config loader, kept until the logger exists.
 type Msg struct {
 	Level string
 	Msg   string
 }
 
-// EnvVarPrefix is the prefix of the env vars that override config values,
-// use like: REFAPP_ENV_LOGLEVEL=debug
+// EnvVarPrefix is the prefix of the env vars that override config values: REFAPP_ENV_LOGLEVEL=debug sets
+// Env.LogLevel.
 const EnvVarPrefix = "REFAPP" // TODO replace the env prefix
 
 // configSearchPaths is where the config file is looked up when no -c flag is
@@ -200,7 +203,7 @@ func resolveConfigFile(flagValue string, searchPaths []string) (path string, man
 	return "", false
 }
 
-// defaultCfg represents the basic set of sensible defaults
+// defaultCfg holds the default config values, the lowest precedence of getAppCfg.
 var defaultCfg = AppCfg{
 	Server: serverCfg{
 		BindIP: "",

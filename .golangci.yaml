@@ -30,6 +30,9 @@ linters:
     - errname # error types named XxxError, sentinel errors named ErrXxx
     # tests
     - tparallel # t.Parallel() in only some of a test's subtests, or only in the parent
+    # docs (revive's exported and package-comments rules check the doc comments)
+    - godot # a doc comment that does not end in a period
+    - misspell # a commonly misspelled English word in a comment or string
 
   # table-driven tests are naturally branchy: skip complexity linters on test files
   exclusions:
@@ -60,13 +63,11 @@ linters:
       enabled-tags:
         - diagnostic
     revive:
+      # the default rules include exported and package-comments: a doc comment on every exported name and package
       enable-default-rules: true
-      rules:
-        # doc comments on exported names and packages: turned on by a separate change that writes them
-        - name: exported
-          disabled: true
-        - name: package-comments
-          disabled: true
+    godot:
+      # doc comments only; inline comments are notes, not sentences
+      scope: declarations
 
 # `golangci-lint run` (make lint) reports unformatted files as issues; `golangci-lint fmt` (make fmt) rewrites them.
 formatters:

@@ -32,8 +32,9 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webu
   skipped in tests), correctness linters (`errorlint`, `nilerr`, `nilnil`, `bodyclose`, `noctx`, `contextcheck`,
   `rowserrcheck`, `sqlclosecheck`, `forcetypeassert`, `exhaustive`; tests included), idiom and modern Go linters
   (`gocritic` with its default checks plus the `diagnostic` tag, `revive` with its default rules, `modernize`,
-  `intrange`, `perfsprint`, `usestdlibvars`, `unconvert`, `unparam`, `errname`; tests included; `revive`'s `exported`
-  and `package-comments` are off until the doc comments exist), the test linter `tparallel`, and `nolintlint` set so every
+  `intrange`, `perfsprint`, `usestdlibvars`, `unconvert`, `unparam`, `errname`; tests included), the test linter
+  `tparallel`, docs linters (`revive`'s default rules `exported` and `package-comments` want a doc comment on every
+  package and exported name, `internal/` included; `godot` with `scope: declarations`; `misspell`), and `nolintlint` set so every
   `//nolint` names its linter and gives a reason. The `formatters:`
   section adds `gofumpt` and `gci` (groups: standard, default, `localmodule`) to the same run, so an unformatted
   file fails `make lint`; `localmodule` reads the module path from `go.mod`, so nothing needs renaming. Set

@@ -52,10 +52,14 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
   `exhaustive` (a switch over an enum lists every value, even with a trailing fallback: there is no
   `default-signifies-exhaustive`, so a new value fails lint at every switch that misses it). The idiom and modern Go
   linters run on tests too: `gocritic` (its default checks plus the `diagnostic` tag; not `performance` or `style`),
-  `revive` (its default rules, minus `exported` and `package-comments` for now), `modernize` (the code Go 1.26 writes
+  `revive` (its default rules), `modernize` (the code Go 1.26 writes
   shorter: `new(expr)`, `errors.AsType`, `WaitGroup.Go`, range over an int), `intrange`, `perfsprint`,
   `usestdlibvars`, `unconvert`, `unparam` and `errname` (error types end in `Error`, sentinels start with `Err`).
   The test linter `tparallel` flags `t.Parallel()` called in only some subtests of a test, or only in the parent.
+  The docs linters: `revive`'s default rules `exported` and `package-comments` want a doc comment on every package
+  and every exported name in the module, `internal/` included (a module's exported names are its API); `godot`
+  wants doc comments (`scope: declarations`, not inline comments) to end in a period; `misspell` flags common English
+  misspellings. A doc comment is a sentence that starts with the name and says what it does.
   Initialisms are upper case (`BindIP`, `attachAPIV0`); a config field keeps its old key with a `config:"..."` tag.
   A `//nolint` must name the linter and explain itself — fix the code instead when you can. The `formatters:` of `.golangci.yaml` are part of the same run: `gofumpt` (a stricter
   `gofmt`) and `gci` with the import groups standard library, third party, then this module (`localmodule`, read from

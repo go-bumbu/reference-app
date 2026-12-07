@@ -1,3 +1,5 @@
+// Package cmd is the command line of the application: the cobra commands that load the config, wire the modules
+// and run the servers.
 package cmd
 
 import (
@@ -10,7 +12,7 @@ import (
 	"github.com/go-bumbu/reference-app/app/metainfo"
 )
 
-// Execute is the entry point for the command line
+// Execute runs the command line with the arguments of the process, and exits with status 1 on an error.
 func Execute() {
 	if err := rootCmd().Execute(); err != nil {
 		fmt.Println(err)

@@ -1,3 +1,4 @@
+// Package logger builds the slog loggers of the application.
 package logger
 
 import (
@@ -12,6 +13,7 @@ import (
 	slogformatter "github.com/samber/slog-formatter"
 )
 
+// GetLogLevel parses a log level name, case-insensitively: DEBUG, WARN, ERROR (or ERR); anything else is Info.
 func GetLogLevel(in string) slog.Level {
 	in = strings.ToUpper(in)
 	switch in {
@@ -26,6 +28,8 @@ func GetLogLevel(in string) slog.Level {
 	}
 }
 
+// GetDefault returns a logger that writes to stdout at the given level: colored console output on a terminal,
+// JSON with UTC times otherwise.
 func GetDefault(level slog.Level) (*slog.Logger, error) {
 	useTty := isatty.IsTerminal(os.Stdout.Fd()) || isatty.IsCygwinTerminal(os.Stdout.Fd())
 
@@ -63,7 +67,7 @@ func GetDefault(level slog.Level) (*slog.Logger, error) {
 	return logger, nil
 }
 
-// SilentLogger returns a Zerologger that does not write any output
+// SilentLogger returns a logger that does not write any output.
 func SilentLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, &slog.HandlerOptions{}))
 }
