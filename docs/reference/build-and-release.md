@@ -35,12 +35,12 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webu
   `usestdlibvars`, `unconvert`, `unparam`, `errname`; tests included), the test linters `tparallel` and `thelper` (with
   an `exclusions.rules` entry for test bodies passed to a per-database runner such as `forEachDB`, where `t.Helper()`
   would hide the failing line), docs linters (`revive`'s default rules `exported` and `package-comments` want a doc
-  comment on every package and exported name, `internal/` included; `godot` with `scope: declarations`; `misspell`),
-  `depguard` with the layer rules ([project-layout.md](project-layout.md) → "Making the tiers visible"; its deny entries
-  name the module path, marked `# TODO replace`), and `nolintlint` set so every `//nolint` names its linter and gives a
-  reason. The `formatters:` section adds `gofumpt` and `gci` (groups: standard, default, `localmodule`) to the same run,
-  so an unformatted file fails `make lint`; `localmodule` reads the module path from `go.mod`, so nothing needs
-  renaming. Set `issues.max-same-issues` and `issues.max-issues-per-linter` to `0` and `issues.uniq-by-line` to
+  comment on every package and exported name, `internal/` included; `godot` with its default scope, `declarations`;
+  `misspell`), `depguard` with the layer rules ([project-layout.md](project-layout.md) → "Making the tiers visible"; its
+  deny entries name the module path, marked `# TODO replace`), and `nolintlint` set so every `//nolint` names its linter
+  and gives a reason. The `formatters:` section adds `gofumpt` and `gci` (groups: standard, default, `localmodule`) to
+  the same run, so an unformatted file fails `make lint`; `localmodule` reads the module path from `go.mod`, so nothing
+  needs renaming. Set `issues.max-same-issues` and `issues.max-issues-per-linter` to `0` and `issues.uniq-by-line` to
   `false`, so a run lists every issue: the defaults hide all but 3 issues with the same text (every formatter issue has
   the same text), and all but one issue per line (a blank import of a sibling module shows `revive` and hides
   `depguard`).

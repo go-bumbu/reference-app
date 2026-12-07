@@ -20,7 +20,7 @@ linters:
     - exhaustive # a switch over an enum that misses a value
     # idiom and modern go
     - gocritic # bug-prone and non-idiomatic code: the default checks plus the diagnostic tag (see settings)
-    - revive # golint's successor: the default rules (see settings)
+    - revive # golint's successor: its default rules, exported and package-comments included
     - modernize # code a newer go release writes shorter: min/max, slices, maps, range over int, new(expr)
     - intrange # a counting for loop that can range over an int
     - perfsprint # fmt.Sprintf or fmt.Errorf where a plain concatenation, strconv or errors.New does
@@ -32,7 +32,7 @@ linters:
     - tparallel # t.Parallel() in only some of a test's subtests, or only in the parent
     - thelper # a helper taking *testing.T that does not call t.Helper() first, takes t later than first, or names it not t
     # docs (revive's exported and package-comments rules check the doc comments)
-    - godot # a doc comment that does not end in a period
+    - godot # a doc comment that does not end in a period; its default scope skips inline comments, which are notes
     - misspell # a commonly misspelled English word in a comment or string
     # architecture
     - depguard # an import that breaks a layer: internal/ and libs/ never import app/ or internal/ (see settings)
@@ -54,8 +54,6 @@ linters:
 
   settings:
     nolintlint:
-      # Exclude following linters from requiring an explanation.
-      allow-no-explanation: []
       # Enable to require an explanation of nonzero length after each nolint directive.
       require-explanation: true
       # Enable to require nolint directives to mention the specific linter being suppressed.
@@ -71,12 +69,6 @@ linters:
       # and style is taste
       enabled-tags:
         - diagnostic
-    revive:
-      # the default rules include exported and package-comments: a doc comment on every exported name and package
-      enable-default-rules: true
-    godot:
-      # doc comments only; inline comments are notes, not sentences
-      scope: declarations
     depguard:
       # The layer rules of docs/agents/architecture.md: app/ → internal/ → libs/. depguard applies every rule whose
       # files match, so these two rules guard every new module and lib. A deny pkg is a prefix: it covers every
@@ -129,5 +121,4 @@ issues:
 output:
   sort-order:
     - file
-    - severity
     - linter
