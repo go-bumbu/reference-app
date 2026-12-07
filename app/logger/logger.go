@@ -60,14 +60,15 @@ func GetDefault(level slog.Level) (*slog.Logger, error) {
 }
 
 // newJSONHandler returns a handler that writes JSON records to w at the given level, with every time in UTC and
-// RFC 3339 with nanoseconds, the format the JSON handler writes: ReplaceAttr converts every time value, whatever its
-// key or group, the record time and a time a slog.LogValuer resolves to included.
+// RFC 3339 with nanoseconds: ReplaceAttr turns every time value into that string, whatever its key or group, the
+// record time and a time a slog.LogValuer resolves to included. It formats the string itself, because the JSON
+// handler writes a time.Time whose year is outside [0,9999] as an error instead of the time.
 func newJSONHandler(w io.Writer, level slog.Level) slog.Handler {
 	return slog.NewJSONHandler(w, &slog.HandlerOptions{
 		Level: level,
 		ReplaceAttr: func(_ []string, a slog.Attr) slog.Attr {
 			if a.Value.Kind() == slog.KindTime {
-				return slog.Time(a.Key, a.Value.Time().UTC())
+				return slog.String(a.Key, a.Value.Time().UTC().Format(time.RFC3339Nano))
 			}
 			return a
 		},

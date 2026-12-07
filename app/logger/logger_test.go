@@ -48,6 +48,46 @@ func TestJSONHandlerWritesUTCTimes(t *testing.T) {
 	}
 }
 
+// The JSON handler refuses to write a time.Time whose year is outside [0,9999]; such a time must still log as a
+// readable RFC 3339 string.
+func TestJSONHandlerWritesTimesWithYearsOutside0To9999(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		at   time.Time
+		want string
+	}{
+		{"after 9999", time.Date(12000, time.January, 1, 1, 0, 0, 5, time.FixedZone("UTC+1", 60*60)), "12000-01-01T00:00:00.000000005Z"},
+		{"before 0", time.Date(-1, time.January, 1, 0, 0, 0, 0, time.UTC), "-0001-01-01T00:00:00Z"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			var buf bytes.Buffer
+			h := newJSONHandler(&buf, slog.LevelInfo)
+
+			r := slog.NewRecord(tt.at, slog.LevelInfo, "hello", 0)
+			r.AddAttrs(slog.Time("at", tt.at))
+			if err := h.Handle(t.Context(), r); err != nil {
+				t.Fatalf("Handle: %v", err)
+			}
+
+			var got map[string]any
+			if err := json.Unmarshal(buf.Bytes(), &got); err != nil {
+				t.Fatalf("unmarshal %q: %v", buf.String(), err)
+			}
+			if got[slog.TimeKey] != tt.want {
+				t.Errorf("%s field = %#v, want %q", slog.TimeKey, got[slog.TimeKey], tt.want)
+			}
+			if got["at"] != tt.want {
+				t.Errorf("at attribute = %#v, want %q", got["at"], tt.want)
+			}
+		})
+	}
+}
+
 // timeValuer is a slog.LogValuer that resolves to its time, as it is.
 type timeValuer struct{ t time.Time }
 
