@@ -46,7 +46,10 @@ See [architecture.md](architecture.md) for the tiers, [database.md](database.md)
 - Modules are built here and migrate their own tables in `New`; `newModules` hands one module to another through
   its interface (`notes.Service` is the jobs' `NoteSource`).
 - **Background workers start last** (`jobs.Start`: the runner's workers, then the scheduler), once nothing else can
-  fail before serving. A failing `Start` shuts the jobs down again and ends the command.
+  fail before serving. A failing `Start` shuts the jobs down again and ends the command. A stored schedule the
+  scheduler cannot register, such as an enabled one whose last date has passed since it was saved, does not fail
+  `Start`: tempo logs "skipping schedule" and goes on, and the schedule shows enabled with no next run until a client
+  disables it or gives it a cron that fires again ([api.md](api.md)).
 - The `Jobs` section (`Parallelism` 2, `QueueSize` 100, `HistorySize` 100, `LogDir` `data/job-logs`, made absolute
   by `normalizeJobsCfg`) configures `internal/jobs`. One log directory and one database per server process: tempo's
   queue, schedules and log sweep are not shared between processes.

@@ -72,7 +72,8 @@ export interface JobSchedule {
     id: string
     cron: string
     enabled: boolean
-    // Absent while the schedule is disabled.
+    // Absent while the schedule is disabled, and on an enabled one whose cron never
+    // fires again (its last date passed after it was saved).
     nextRunAt?: string
     createdAt: string
     updatedAt: string

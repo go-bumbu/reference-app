@@ -11,7 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-bumbu/tempo/dbschedule"
+	"github.com/go-bumbu/tempo/schedule"
 	"github.com/go-bumbu/testdbs"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -587,6 +590,82 @@ func TestEnabledScheduleMustFireAgain(t *testing.T) {
 		if len(got) != 2 || got[0].ID != paused.ID || got[0].Enabled || got[0].Cron != past ||
 			got[1].ID != live.ID || !got[1].Enabled || got[1].Cron != "0 0 3 * * *" || got[1].NextRunAt.IsZero() {
 			t.Errorf("the failed calls must change nothing: got %+v", got)
+		}
+	})
+}
+
+// A schedule stored enabled whose dates have all passed since it was saved, as
+// after a restart past its last year, does not stop Start: the scheduler skips
+// it. It shows enabled with no next run, and a patch that leaves it enabled,
+// even an empty one, is a ValidationError on enabled that changes nothing.
+// Disabling it, or giving it a cron that fires again, clears it.
+func TestExpiredEnabledScheduleAtStart(t *testing.T) {
+	forEachDB(t, func(t *testing.T, db *gorm.DB) {
+		ctx := context.Background()
+		const past = "0 0 3 * * * 2020"
+		store, err := dbschedule.New(db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		params, err := paramsFor(acme.TenantID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		// written straight to the store: the API refuses to save it enabled
+		var ids [2]string
+		for i := range ids {
+			now := time.Now()
+			sch := schedule.Schedule{
+				ID: uuid.New(), TaskName: ScanNotes, Cron: past, Params: params, Enabled: true, CreatedAt: now, UpdatedAt: now,
+			}
+			if err := store.Save(ctx, sch); err != nil {
+				t.Fatal(err)
+			}
+			ids[i] = sch.ID.String()
+		}
+		expired, renewed := ids[0], ids[1]
+
+		svc := newService(t, db, Cfg{}) // fails the test when Start fails
+		get := func(id string) Schedule {
+			t.Helper()
+			jobs, err := svc.Jobs(ctx, acme)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, sc := range jobs[0].Schedules {
+				if sc.ID == id {
+					return sc
+				}
+			}
+			t.Fatalf("schedule %s is missing", id)
+			return Schedule{}
+		}
+		for _, id := range ids {
+			if got := get(id); !got.Enabled || got.Cron != past || !got.NextRunAt.IsZero() {
+				t.Errorf("after Start: got %+v, want it enabled with no next run", got)
+			}
+		}
+
+		on := true
+		for _, p := range []SchedulePatch{{}, {Enabled: &on}} {
+			var verr *ValidationError
+			if _, err := svc.UpdateSchedule(ctx, acme, ScanNotes, expired, p); !errors.As(err, &verr) || verr.Field != "enabled" {
+				t.Errorf("patch %+v leaving it enabled: got %v, want a ValidationError on enabled", p, err)
+			}
+		}
+		if got := get(expired); !got.Enabled || got.Cron != past {
+			t.Errorf("the failed patches must change nothing: got %+v", got)
+		}
+
+		off := false
+		got, err := svc.UpdateSchedule(ctx, acme, ScanNotes, expired, SchedulePatch{Enabled: &off})
+		if err != nil || got.Enabled || got.Cron != past || !got.NextRunAt.IsZero() {
+			t.Errorf("disable: got %+v, %v, want it disabled and kept", got, err)
+		}
+		cron := "0 3 * * *"
+		got, err = svc.UpdateSchedule(ctx, acme, ScanNotes, renewed, SchedulePatch{Cron: &cron})
+		if err != nil || !got.Enabled || got.Cron != "0 0 3 * * *" || got.NextRunAt.IsZero() {
+			t.Errorf("new cron: got %+v, %v, want it enabled with a next run", got, err)
 		}
 	})
 }

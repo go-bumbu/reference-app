@@ -22,11 +22,17 @@ type JobSchedule struct {
 	ID string `json:"id"`
 	// Cron is the stored Quartz form (seconds first): 6 fields, or 7 with a
 	// year field (`*`, `?`, or a number, list, range or step of years from
-	// 1970 to 3940). A year that has passed never fires, so a cron whose dates
-	// have all passed is stored only on a disabled schedule.
+	// 1970 to 3940). A year that has passed never fires. The server refuses a
+	// cron whose dates have all passed on an enabled schedule, but an enabled
+	// schedule's last date can pass after it was saved: see NextRunAt.
 	Cron    string `json:"cron"`
 	Enabled bool   `json:"enabled"`
-	// NextRunAt is nil while the schedule is disabled.
+	// NextRunAt is nil while the schedule is disabled, and on an enabled
+	// schedule whose cron never fires again: one whose last date passed after
+	// it was saved, which the server drops after its last fire and skips when
+	// it starts. It stays enabled, and a patch that leaves it enabled, even an
+	// empty one, is a 422 with the pointer /enabled; a patch with enabled
+	// false, or with a cron that fires again, clears it.
 	NextRunAt *time.Time `json:"nextRunAt,omitempty"`
 	CreatedAt time.Time  `json:"createdAt"`
 	UpdatedAt time.Time  `json:"updatedAt"`

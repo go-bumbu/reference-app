@@ -570,8 +570,11 @@ paths:
         Changes the cron expression or pauses and resumes a schedule; absent
         fields are left as they are. A schedule left enabled must fire again:
         a cron whose dates have all passed is a 422, with the pointer `/cron`
-        when the patch sets the cron and `/enabled` when it only enables the
-        schedule; the schedule is left as it was.
+        when the patch sets the cron and `/enabled` when it does not; the
+        schedule is left as it was. An enabled schedule whose last date passed
+        after it was saved (it has no `nextRunAt`) is therefore a 422 on any
+        patch that leaves it enabled, even an empty one: set `enabled` to
+        false, or give it a cron that fires again.
       requestBody:
         required: true
         content:
@@ -1259,7 +1262,14 @@ components:
         nextRunAt:
           type: string
           format: date-time
-          description: When it fires next; absent while it is disabled.
+          description: >
+            When it fires next. Absent while it is disabled, and on an enabled
+            schedule whose cron never fires again: one whose last date passed
+            after it was saved, which the server drops after its last fire and
+            skips when it starts. Such a schedule stays enabled; a PATCH that
+            leaves it enabled, even an empty one, is a 422 with the pointer
+            `/enabled`. Set `enabled` to false, or give it a cron that fires
+            again, to clear it.
         createdAt:
           type: string
           format: date-time
@@ -1280,10 +1290,11 @@ components:
             the year, is optional: `*`, `?`, a number, list, range or step such
             as `2030`, `2027,2029`, `2027-2030` or `2027/2`, with years from 1970
             to 3940; a year outside them, such as `1969`, is a 422. A year that
-            has passed never fires, so a cron whose dates have all passed is
-            stored only on a disabled schedule (an enabled one is a 422). It may
-            fire at most once a minute: the seconds field of a 6- or 7-field
-            expression must be one number.
+            has passed never fires: a cron whose dates have all passed is a 422
+            on an enabled schedule, and stored on a disabled one. An enabled
+            schedule's last date can still pass after it was saved (see
+            `nextRunAt` of JobSchedule). It may fire at most once a minute: the
+            seconds field of a 6- or 7-field expression must be one number.
           minLength: 1
           maxLength: 100
           examples: ['0 3 * * *']

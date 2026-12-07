@@ -33,11 +33,18 @@ type Schedule struct {
 	Job string
 	// Cron is the stored Quartz form (seconds first): 6 fields, or 7 with a
 	// year field (`*`, `?`, or a number, list, range or step of years from
-	// 1970 to 3940). A year that has passed never fires, so a cron whose dates
-	// have all passed is stored only on a disabled schedule.
+	// 1970 to 3940). A year that has passed never fires. Create and Update
+	// refuse a cron whose dates have all passed on an enabled schedule, but an
+	// enabled schedule's last date can pass after it was saved: see NextRunAt.
 	Cron    string
 	Enabled bool
-	// NextRunAt is when it fires next; zero while it is disabled.
+	// NextRunAt is when it fires next. It is zero while the schedule is
+	// disabled, and on an enabled schedule whose cron never fires again: one
+	// whose last date passed after it was saved. The scheduler drops it after
+	// its last fire, and Start skips it with a "skipping schedule" warning,
+	// so it does not stop the server. It stays Enabled, and an update that
+	// leaves it enabled, even one that changes nothing, is a ValidationError
+	// on enabled; disabling it, or a cron that fires again, clears it.
 	NextRunAt time.Time
 	CreatedAt time.Time
 	UpdatedAt time.Time
