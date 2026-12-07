@@ -15,7 +15,9 @@ the gates a change must pass first are in [testing.md](testing.md).
 
 ## What the tag publishes (`.github/workflows/release.yml`)
 
-Both jobs run `make package-ui` first, then goreleaser:
+Both jobs run `make tools` and `make package-ui` first, then the goreleaser pinned by `GORELEASER_VERSION` in the
+`Makefile` (`"$(make -s print-GORELEASER)" release --clean`), the same binary `make build` uses locally; the
+workflow holds no goreleaser version of its own. Node comes from `webui/.nvmrc`.
 
 | Job | Config | Publishes |
 |---|---|---|

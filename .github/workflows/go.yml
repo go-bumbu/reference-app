@@ -2,6 +2,8 @@
 # spec lint. One job each, so they run in parallel and fail independently; each
 # shows up on a PR as `go / <job>`. PRs only: main is reached by merging a PR
 # that already passed them, so neither a merge nor `make tag` reruns them.
+# Every job runs the make target a local run uses, so the tool versions come
+# from one place: the Makefile, tools/go.mod and webui/.nvmrc.
 name: go
 
 on:
@@ -27,6 +29,9 @@ jobs:
       - name: ensure test coverage
         run: make coverage
 
+  # The same pinned golangci-lint as local runs (GOLANGCI_LINT_VERSION in the
+  # Makefile): version skew changes the bundled gosec ruleset and makes
+  # nolintlint flag directives inconsistently.
   lint:
     runs-on: ubuntu-latest
     steps:
@@ -35,14 +40,17 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+
+      - name: Install pinned tools
+        run: make tools
 
       - name: golangci-lint
-        uses: golangci/golangci-lint-action@v9
-        with:
-          # Pin the exact version so the bundled gosec ruleset matches local
-          # runs; version skew makes nolintlint flag directives inconsistently.
-          version: v2.13.2
+        run: make lint
 
+  # go-licence-detector is pinned in tools/go.mod and runs through go tool.
   license-check:
     runs-on: ubuntu-latest
     steps:
@@ -52,9 +60,9 @@ jobs:
         uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-
-      - name: Install go-licence-detector
-        run: go install go.elastic.co/go-licence-detector@v0.10.0
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
 
       - name: License check
         run: make license-check
@@ -68,7 +76,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: '22'
+          node-version-file: webui/.nvmrc
 
       - name: Lint OpenAPI spec (Spectral)
         run: make spec-lint

@@ -33,10 +33,15 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      # Downloads the goreleaser pinned in the Makefile (GORELEASER_VERSION)
+      # into bin/, the same binary `make build` uses locally.
+      - name: Install pinned tools
+        run: make tools
+
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: '22'
+          node-version-file: webui/.nvmrc
           cache: 'npm'
           cache-dependency-path: webui/package-lock.json
 
@@ -61,11 +66,8 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run GoReleaser
-        uses: goreleaser/goreleaser-action@v6
-        with:
-          distribution: goreleaser
-          version: '~> v2'
-          args: release --clean
+        run: |
+          "$(make -s print-GORELEASER)" release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # release the tag that triggered the run: when a final tag shares a
@@ -94,10 +96,13 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - name: Install pinned tools
+        run: make tools
+
       - name: Setup Node.js
         uses: actions/setup-node@v6
         with:
-          node-version: '22'
+          node-version-file: webui/.nvmrc
           cache: 'npm'
           cache-dependency-path: webui/package-lock.json
 
@@ -105,11 +110,8 @@ jobs:
         run: make package-ui
 
       - name: Run GoReleaser
-        uses: goreleaser/goreleaser-action@v6
-        with:
-          distribution: goreleaser
-          version: '~> v2'
-          args: release --clean --config .goreleaser-darwin.yaml
+        run: |
+          "$(make -s print-GORELEASER)" release --clean --config .goreleaser-darwin.yaml
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # same tag as the linux job, so macOS appends to the right release

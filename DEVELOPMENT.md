@@ -11,7 +11,7 @@ how to build another app from this one.
 ## Prerequisites
 
 - Go 1.26 (from `go.mod`)
-- Node 22 and npm, for the web UI and the spec lint
+- Node (the version in `webui/.nvmrc`, `nvm use` reads it) and npm, for the web UI and the spec lint
 - curl, tar, and sha256sum or shasum, for `make tools`
 - docker, only for `make test-alldbs`
 
@@ -47,8 +47,10 @@ Tool versions are pinned in one place, shared by local make and CI:
   Bump with `go -C tools get -tool <module>@<version>` and `go -C tools mod tidy`. Never run
   `go mod tidy -modfile=tools/go.mod` (or `go get -modfile=...`) from the root: it acts on the main module.
 - **spectral**: `SPECTRAL_VERSION` in the `Makefile`, run through npx.
+- **Node**: `webui/.nvmrc`, which the workflows' setup-node reads through `node-version-file`.
 
 `make print-VAR` prints any of these, for example `make -s print-GORELEASER` prints the path of the pinned goreleaser.
+CI runs the same `make tools` and make targets, so it never carries a tool version of its own.
 
 ## Run locally
 

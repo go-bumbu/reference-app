@@ -14,7 +14,7 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
 | `make spec-lint` | spectral on `docs/openapi/api-v0.yaml` with `.spectral.yaml`, failing on warnings |
 | `make ui-test` | `vue-tsc --noEmit` + `vitest run` in `webui/` |
 | `make mod-verify` | `go mod download` + `go mod verify`: fails when a downloaded module does not match `go.sum` (download first, since `go mod verify` skips modules not in the cache) |
-| `make go-floor-check` | fails when the `go` line of `go.mod` (`go list -m`) is above `GO_FLOOR` (1.26.0), compared with `sort -V`: `go get` raises it silently and every consumer inherits it; raise `GO_FLOOR` on purpose |
+| `make go-floor-check` | fails when the `go` line of `go.mod` (`go list -m`) is above `GO_FLOOR` (1.26.0), compared with `sort -V`: `go get` raises it silently and every consumer inherits it; raise `GO_FLOOR` on purpose. It does not check `tools/go.mod`: keep that `go` line at or below the one of `go.mod` (the Go CI installs), and give it no `toolchain` line, or CI downloads a newer Go |
 | `make verify` | `mod-verify` + `go-floor-check` + `test` + `license-check` + `lint` + `coverage` + `spec-lint` + `ui-test`; runs every check, then fails if any failed; benchmarks and fuzzing are not part of it, run `make benchmark` / `make fuzz` |
 | `make fuzz` | every fuzz target (`go test -list '^Fuzz' ./...`) for `FUZZTIME` (10s) each; random, so not a gate and not in `verify` |
 
@@ -51,8 +51,10 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
 ## CI vs local (known debt)
 
 CI (`.github/workflows/go.yml`, `webui.yml`) runs on every PR, and only on PRs (a merge to `main` is
-not re-checked; it already passed as a PR): `make test` + `make coverage`, the
-golangci-lint action, `make license-check`, `make spec-lint`, and `make ui-test` + `make package-ui`. It does not run
+not re-checked; it already passed as a PR): `make test` + `make coverage`, `make tools` + `make lint`,
+`make license-check`, `make spec-lint`, and `make ui-test` + `make package-ui`. Every job calls the make target a
+local run uses, so CI holds no tool version of its own: the pins live in the `Makefile`, `tools/go.mod` and
+`webui/.nvmrc` (setup-node reads it through `node-version-file`). It does not run
 `make verify` or the benchmarks, and it never runs Postgres. `fuzz.yml` runs `make fuzz` on a schedule, not on PRs
 (see Fuzzing above). The planned fixes are in `TODO.md` → "Fix the verify process"; follow them rather than
 inventing another scheme.

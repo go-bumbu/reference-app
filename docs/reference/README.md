@@ -42,6 +42,7 @@ point into that app. Copy the pattern when your app has the need, not before.
 | What | Where |
 |---|---|
 | Go module path | `go.mod` and every import (`go mod edit -module`, then replace the old path in `*.go`) |
+| Tools module path (`<module>/tools`) | `tools/go.mod` (`go -C tools mod edit -module <module>/tools`) |
 | `appName` (binary name; `/etc/<app>/config.yaml`; default SQLite path) | `app/cmd/root.go` — marked `// TODO replace` |
 | `EnvVarPrefix` (`REFAPP_*`) | `app/cmd/config.go` — marked `// TODO replace`; also `Makefile` `run` target and the comments in `zarf/*.yaml` |
 | `problemBaseURI` (problem+json `type` namespace) | `app/router/api_v0.go` — marked `// TODO replace` |
@@ -75,7 +76,8 @@ router, and the UI embed needs the router's catch-all mount.
 
 - **A library, not a binary**: do not use the `app/internal/libs` layout; publish flat packages.
 - **No UI**: remove `webui/`, `app/spa`, the `UI` field in `router.Cfg`, `package-ui` from `build`, the `webui`
-  workflow and the spa archive in `.goreleaser.yaml`.
+  workflow and the spa archive in `.goreleaser.yaml`. Keep `webui/.nvmrc` or move it (and the `node-version-file`
+  of `go.yml`'s spec-lint job): the spec lint still needs Node.
 - **Single tenant**: keep the tenant scoping anyway. Run with `Auth.Method: none`, or `proxy` without a
   `TenantHeader`, and every user lands in tenant `default`. Removing the scoping saves little, and adding it back
   later is expensive.

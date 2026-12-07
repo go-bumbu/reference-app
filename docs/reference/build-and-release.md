@@ -1,7 +1,7 @@
 # Build and release — verify gates, CI and release process, goreleaser, deb, container image
 
-How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `.golangci.yaml`, `.spectral.yaml`,
-`zarf/allowedLicenses.json`, `.github/workflows/{go,webui,release,fuzz}.yml`, both `.goreleaser*.yaml` files and
+How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webui/.nvmrc`, `.golangci.yaml`,
+`.spectral.yaml`, `zarf/allowedLicenses.json`, `.github/workflows/{go,webui,release,fuzz}.yml`, both `.goreleaser*.yaml` files and
 `zarf/{packaging,docker}/`. Then apply the renames in [README.md](README.md). Background:
 [../agents/testing.md](../agents/testing.md) and [../agents/releasing.md](../agents/releasing.md).
 
@@ -30,7 +30,9 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `.gol
 - **Tool pins**: the Makefile pins golangci-lint and goreleaser as `*_VERSION` variables; `make tools` downloads
   their release binaries into `bin/` with the version in the file name, checked against the release's checksums, and
   `lint` and `build` fetch them on first use. `make print-VAR` prints a pin or path for CI. Add `/bin/` to your
-  `.gitignore`: `make tag` and goreleaser refuse a dirty tree.
+  `.gitignore`: `make tag` and goreleaser refuse a dirty tree. Go tools go in `tools/go.mod`, spectral's version in
+  `SPECTRAL_VERSION` (run through npx), and Node's in `webui/.nvmrc`, which setup-node reads through
+  `node-version-file`. The workflows hold no tool version of their own: they run `make tools` and the make targets.
 - `verify` runs every target, collects the failures and fails at the end, so one run reports all of them.
 - `make test` writes one cover profile and `make coverage` gates on it, so `verify` runs the suite once.
 - `check-git-clean` (a guard of `make tag`) fails when `git status --porcelain` prints anything, untracked files
@@ -61,17 +63,19 @@ repo when you copy it:
 
 ### CI (`.github/workflows/`)
 
-- `go.yml` (PRs only): test + coverage, golangci-lint (version pinned), license check, spec lint, each as its own
-  job, so they fail independently.
+- `go.yml` (PRs only): test + coverage, lint (`make tools` + `make lint`, the golangci-lint pinned in the
+  Makefile), license check, spec lint, each as its own job, so they fail independently.
 - `webui.yml` (PRs only): `npm ci`, `make ui-test`, `make package-ui`. Building the UI here catches a broken
   production build before a tag does.
-- `release.yml`: runs on `v*.*.*` tags only.
+- `release.yml`: runs on `v*.*.*` tags only, with the goreleaser pinned in the Makefile (`make tools`, then
+  `"$(make -s print-GORELEASER)" release --clean`).
 - `fuzz.yml` (daily and `workflow_dispatch`, never on PRs): `make fuzz`, 10s per fuzz target. Fuzzing is random, so
   it is no gate; the gate is the committed seed corpus in each package's `testdata/fuzz/`, which `make test` runs.
   It caches `$(go env GOCACHE)/fuzz` between runs so fuzzing resumes instead of restarting from the seeds, and on a
   failure uploads the new `testdata/fuzz` files as an artifact. A human commits that input with its fix, so the
   workflow needs only `contents: read`. Its actions are pinned to commit SHAs.
-- Better than the reference: have CI call the same make targets as local `verify`, so they cannot drift.
+- Each CI job calls the make target a local `verify` runs, with the same pinned tools, so they cannot drift. Keep it
+  that way: a tool version written into a workflow drifts from the local one.
 - When the repo grows a second component (a desktop app, a website), give each its own workflow. A check then
   reads `<component> / <job>` on a PR. *(aether: `server.yml`, `webui.yml`, `player.yml`)*
 - **A job that must run after the release goes inside `release.yml`** with `needs:`. goreleaser publishes with
@@ -82,7 +86,7 @@ repo when you copy it:
 
 - Linux and windows build on Ubuntu (`.goreleaser.yaml`) and create the GitHub release. macOS builds on a macOS
   runner (`.goreleaser-darwin.yaml`, `needs: linux`) and appends to the same release.
-- Both release jobs run `make package-ui` **before** goreleaser. The embedded UI is whatever is in
+- Both release jobs run `make tools` and `make package-ui` **before** goreleaser. The embedded UI is whatever is in
   `app/spa/files/ui` at build time.
 - **Both jobs set `GORELEASER_CURRENT_TAG: ${{ github.ref_name }}`.** When a final tag shares a commit with an rc
   tag (`v1.0.0` and `v1.0.0-rc.1`), goreleaser would otherwise pick the rc and collide with its existing release.
