@@ -413,7 +413,9 @@ check-git-clean: # check the git tree is clean: no staged, unstaged or untracked
 # check-branch, check-git-clean, then the whole verify. They are recipe lines, not prerequisites, which make -j could
 # run in parallel. TAG_SHA is HEAD when make reads the Makefile, before verify starts, and the tag points at it, so a
 # commit made during a long verify is never tagged unverified. A simply expanded target-specific variable, so make -n
-# only prints the tag command, with the SHA in it.
+# only prints the tag command, with the SHA in it. Deleting the old tag, locally and on origin, may fail because there
+# is none, so those failures are ignored; the final push may not fail silently: by then the remote tag may already be
+# deleted, so a network, auth or protected-tag failure fails make tag.
 tag: TAG_SHA := $(shell git rev-parse --verify HEAD)
 tag: ## verify HEAD, then create and push the git tag that publishes a new release (main, clean tree)
 	@[ "${version}" ] || ( echo ">> version is not set, usage: make tag version=\"v1.2.3\" "; exit 1 )
@@ -425,7 +427,7 @@ tag: ## verify HEAD, then create and push the git tag that publishes a new relea
 	@git tag -d $(version) || true
 	@git tag -a $(version) $(TAG_SHA) -m "Release version: $(version)"
 	@git push --delete origin $(version) || true
-	@git push origin $(version) || true
+	@git push origin $(version)
 
 clean: ## remove build output and the local database and job logs of `make run` (demo data included)
 	@rm -rf dist $(RUN_DATA_DIR) zarf/appData/job-logs

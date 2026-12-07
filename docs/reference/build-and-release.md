@@ -145,7 +145,8 @@ stands in for a green `main` while nothing reaches `main` without a PR, so set t
 - A prerelease (`-rc.1`) publishes like any release, but the image gets only its exact version tag, never
   `MAJOR.MINOR` or `latest`.
 - `make tag` deletes and re-pushes an existing tag of the same name. Use that to retry a failed release, and
-  never to re-tag a published version.
+  never to re-tag a published version. Only the deletes may fail quietly (the tag may not exist); keep the final
+  push without `|| true`, so a failed push fails `make tag` instead of leaving the remote tag deleted unnoticed.
 
 Keep these build decisions:
 

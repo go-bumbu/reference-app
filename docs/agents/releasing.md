@@ -13,7 +13,8 @@ the gates a change must pass first are in [testing.md](testing.md).
   `verify` (`make ui-prepare` once). It tags the commit HEAD was when `make tag` started, not a commit made while
   verify ran. The `fuzz` workflow runs on a schedule and on demand and is no release gate ([testing.md](testing.md),
   Fuzzing). It deletes and re-pushes an existing tag of the same name — never re-tag a version that has been
-  published.
+  published. Deleting a tag that does not exist is not an error, but `make tag` fails when the final push fails
+  (network, auth, a protected tag): the remote tag may already be deleted by then, so fix the cause and run it again.
 - Never tag or push on your own; releasing is the maintainer's call.
 
 ## What the tag publishes (`.github/workflows/release.yml`)
