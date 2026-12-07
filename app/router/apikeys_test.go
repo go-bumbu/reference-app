@@ -70,8 +70,8 @@ func as(tenant, user string) map[string]string {
 
 // keyRequest builds a request to the key-only mount; token "" sends no
 // Authorization header.
-func keyRequest(method, path, body, token string) *http.Request {
-	req := httptest.NewRequest(method, keyMountPrefix+path, strings.NewReader(body))
+func keyRequest(t *testing.T, method, path, body, token string) *http.Request {
+	req := httptest.NewRequestWithContext(t.Context(), method, keyMountPrefix+path, strings.NewReader(body))
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -101,7 +101,7 @@ type keyBody struct {
 // createKey creates a key through the session API, as the user of the tenant.
 func createKey(t *testing.T, h http.Handler, tenant, user, body string) keyBody {
 	t.Helper()
-	rec := do(h, request(http.MethodPost, "/api-keys", body, "", as(tenant, user)))
+	rec := do(h, request(t, http.MethodPost, "/api-keys", body, "", as(tenant, user)))
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create key: got %d: %s", rec.Code, rec.Body.String())
 	}
@@ -126,7 +126,7 @@ func TestAPIKeyLifecycle(t *testing.T) {
 	}
 
 	// the key acts as its owner, in the owner's tenant
-	rec := do(h, keyRequest(http.MethodGet, "/me", "", k.Token))
+	rec := do(h, keyRequest(t, http.MethodGet, "/me", "", k.Token))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("/me with key: got %d: %s", rec.Code, rec.Body.String())
 	}
@@ -145,18 +145,18 @@ func TestAPIKeyLifecycle(t *testing.T) {
 		t.Errorf("/me with key: %s", rec.Body.String())
 	}
 	// a session /me carries no key
-	if rec := do(h, request(http.MethodGet, "/me", "", "", as("acme", "alice"))); strings.Contains(rec.Body.String(), "apiKey") {
+	if rec := do(h, request(t, http.MethodGet, "/me", "", "", as("acme", "alice"))); strings.Contains(rec.Body.String(), "apiKey") {
 		t.Errorf("session /me shows a key: %s", rec.Body.String())
 	}
 
-	if rec := do(h, keyRequest(http.MethodPost, "/notes", `{"title":"from a script"}`, k.Token)); rec.Code != http.StatusCreated {
+	if rec := do(h, keyRequest(t, http.MethodPost, "/notes", `{"title":"from a script"}`, k.Token)); rec.Code != http.StatusCreated {
 		t.Fatalf("create note with key: got %d: %s", rec.Code, rec.Body.String())
 	}
-	if rec := do(h, request(http.MethodGet, "/notes", "", "", as("acme", "bob"))); !strings.Contains(rec.Body.String(), "from a script") {
+	if rec := do(h, request(t, http.MethodGet, "/notes", "", "", as("acme", "bob"))); !strings.Contains(rec.Body.String(), "from a script") {
 		t.Errorf("a colleague does not see the key's note: %s", rec.Body.String())
 	}
 
-	list := do(h, request(http.MethodGet, "/api-keys", "", "", as("acme", "alice")))
+	list := do(h, request(t, http.MethodGet, "/api-keys", "", "", as("acme", "alice")))
 	var keys struct{ Items []keyBody }
 	if err := json.Unmarshal(list.Body.Bytes(), &keys); err != nil {
 		t.Fatal(err)
@@ -165,20 +165,20 @@ func TestAPIKeyLifecycle(t *testing.T) {
 		t.Errorf("list: %s", list.Body.String())
 	}
 	// another user sees none of alice's keys and cannot revoke them
-	if rec := do(h, request(http.MethodGet, "/api-keys", "", "", as("acme", "bob"))); !strings.Contains(rec.Body.String(), `"items":[]`) {
+	if rec := do(h, request(t, http.MethodGet, "/api-keys", "", "", as("acme", "bob"))); !strings.Contains(rec.Body.String(), `"items":[]`) {
 		t.Errorf("bob's list: %s", rec.Body.String())
 	}
-	if rec := do(h, request(http.MethodDelete, "/api-keys/"+k.ID, "", "", as("acme", "bob"))); rec.Code != http.StatusNotFound {
+	if rec := do(h, request(t, http.MethodDelete, "/api-keys/"+k.ID, "", "", as("acme", "bob"))); rec.Code != http.StatusNotFound {
 		t.Errorf("revoke another user's key: got %d, want 404", rec.Code)
 	}
 
-	if rec := do(h, request(http.MethodDelete, "/api-keys/"+k.ID, "", "", as("acme", "alice"))); rec.Code != http.StatusNoContent {
+	if rec := do(h, request(t, http.MethodDelete, "/api-keys/"+k.ID, "", "", as("acme", "alice"))); rec.Code != http.StatusNoContent {
 		t.Fatalf("revoke: got %d: %s", rec.Code, rec.Body.String())
 	}
-	if rec := do(h, keyRequest(http.MethodGet, "/me", "", k.Token)); rec.Code != http.StatusUnauthorized {
+	if rec := do(h, keyRequest(t, http.MethodGet, "/me", "", k.Token)); rec.Code != http.StatusUnauthorized {
 		t.Errorf("revoked key: got %d, want 401", rec.Code)
 	}
-	if rec := do(h, request(http.MethodDelete, "/api-keys/"+k.ID, "", "", as("acme", "alice"))); rec.Code != http.StatusNotFound {
+	if rec := do(h, request(t, http.MethodDelete, "/api-keys/"+k.ID, "", "", as("acme", "alice"))); rec.Code != http.StatusNotFound {
 		t.Errorf("revoke twice: got %d, want 404", rec.Code)
 	}
 }
@@ -229,7 +229,7 @@ func TestAPIKeyBadKeysLookAlike(t *testing.T) {
 	}
 	for name, set := range tests {
 		t.Run(name, func(t *testing.T) {
-			req := keyRequest(http.MethodGet, "/notes", "", "")
+			req := keyRequest(t, http.MethodGet, "/notes", "", "")
 			set(req)
 			rec := do(h, req)
 			if rec.Code != http.StatusUnauthorized {
@@ -243,7 +243,7 @@ func TestAPIKeyBadKeysLookAlike(t *testing.T) {
 		})
 	}
 	// the scheme is case-insensitive
-	req := keyRequest(http.MethodGet, "/notes", "", "")
+	req := keyRequest(t, http.MethodGet, "/notes", "", "")
 	req.Header.Set("Authorization", "bEaReR "+good.Token)
 	if rec := do(h, req); rec.Code != http.StatusOK {
 		t.Errorf("lower-case scheme: got %d, want 200", rec.Code)
@@ -301,7 +301,7 @@ func TestAPIKeyScopePolicy(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			rec := do(h, keyRequest(tc.method, tc.path, tc.body, tc.token))
+			rec := do(h, keyRequest(t, tc.method, tc.path, tc.body, tc.token))
 			if rec.Code != tc.wantStatus {
 				t.Fatalf("got %d, want %d: %s", rec.Code, tc.wantStatus, rec.Body.String())
 			}
@@ -321,7 +321,7 @@ func TestAPIKeyMountsStayApart(t *testing.T) {
 	k := createKey(t, h, "acme", "alice", `{"name":"k","scopes":["notes:read"]}`)
 
 	// a forged identity next to a key changes nothing: the key's owner it is
-	req := keyRequest(http.MethodGet, "/me", "", k.Token)
+	req := keyRequest(t, http.MethodGet, "/me", "", k.Token)
 	for name, v := range as("globex", "mallory") {
 		req.Header.Set(name, v)
 	}
@@ -331,7 +331,7 @@ func TestAPIKeyMountsStayApart(t *testing.T) {
 	}
 
 	// the session mount does not read keys
-	sess := request(http.MethodGet, "/me", "", "", nil)
+	sess := request(t, http.MethodGet, "/me", "", "", nil)
 	sess.Header.Set("Authorization", "Bearer "+k.Token)
 	if code, _ := getMe(t, h, sess); code != http.StatusUnauthorized {
 		t.Errorf("key on the session mount: got %d, want 401", code)
@@ -341,7 +341,7 @@ func TestAPIKeyMountsStayApart(t *testing.T) {
 func TestAPIKeyTenantIsolation(t *testing.T) {
 	d := newDeps(t)
 	h := newKeyRouter(t, d, newKeyService(t, d), false)
-	created := do(h, request(http.MethodPost, "/notes", `{"title":"globex plans"}`, "", as("globex", "carol")))
+	created := do(h, request(t, http.MethodPost, "/notes", `{"title":"globex plans"}`, "", as("globex", "carol")))
 	if created.Code != http.StatusCreated {
 		t.Fatal(created.Body.String())
 	}
@@ -349,13 +349,13 @@ func TestAPIKeyTenantIsolation(t *testing.T) {
 	_ = json.Unmarshal(created.Body.Bytes(), &note)
 
 	k := createKey(t, h, "acme", "alice", `{"name":"k","scopes":["notes:write"]}`)
-	if rec := do(h, keyRequest(http.MethodGet, "/notes/"+note.ID, "", k.Token)); rec.Code != http.StatusNotFound {
+	if rec := do(h, keyRequest(t, http.MethodGet, "/notes/"+note.ID, "", k.Token)); rec.Code != http.StatusNotFound {
 		t.Errorf("another tenant's note: got %d, want 404", rec.Code)
 	}
-	if rec := do(h, keyRequest(http.MethodDelete, "/notes/"+note.ID, "", k.Token)); rec.Code != http.StatusNotFound {
+	if rec := do(h, keyRequest(t, http.MethodDelete, "/notes/"+note.ID, "", k.Token)); rec.Code != http.StatusNotFound {
 		t.Errorf("delete another tenant's note: got %d, want 404", rec.Code)
 	}
-	if rec := do(h, keyRequest(http.MethodGet, "/notes", "", k.Token)); !strings.Contains(rec.Body.String(), `"items":[]`) {
+	if rec := do(h, keyRequest(t, http.MethodGet, "/notes", "", k.Token)); !strings.Contains(rec.Body.String(), `"items":[]`) {
 		t.Errorf("list: %s", rec.Body.String())
 	}
 }
@@ -390,7 +390,7 @@ func TestAPIKeyCreateValidation(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			rec := do(h, request(http.MethodPost, "/api-keys", tc.body, "", as("acme", "alice")))
+			rec := do(h, request(t, http.MethodPost, "/api-keys", tc.body, "", as("acme", "alice")))
 			if rec.Code != tc.wantStatus {
 				t.Fatalf("got %d, want %d: %s", rec.Code, tc.wantStatus, rec.Body.String())
 			}
@@ -422,7 +422,7 @@ func TestAPIKeyLimit(t *testing.T) {
 	for i := range 25 { // pat's default limit per user
 		createKey(t, h, "acme", "alice", `{"name":"k`+strconv.Itoa(i)+`","scopes":["notes:read"]}`)
 	}
-	rec := do(h, request(http.MethodPost, "/api-keys", `{"name":"one too many","scopes":["notes:read"]}`, "", as("acme", "alice")))
+	rec := do(h, request(t, http.MethodPost, "/api-keys", `{"name":"one too many","scopes":["notes:read"]}`, "", as("acme", "alice")))
 	if rec.Code != http.StatusConflict {
 		t.Errorf("got %d, want 409: %s", rec.Code, rec.Body.String())
 	}
@@ -436,7 +436,7 @@ func TestAPIKeyUnusableKeyIsListed(t *testing.T) {
 	if _, _, err := keys.Mint(alice.UserID, "old", []string{"photos:read"}, nil, pat.HashOnly); err != nil {
 		t.Fatal(err)
 	}
-	rec := do(h, request(http.MethodGet, "/api-keys", "", "", as("acme", "alice")))
+	rec := do(h, request(t, http.MethodGet, "/api-keys", "", "", as("acme", "alice")))
 	if !strings.Contains(rec.Body.String(), `"usable":false`) || !strings.Contains(rec.Body.String(), `"scopes":[]`) {
 		t.Errorf("list: %s", rec.Body.String())
 	}
@@ -445,7 +445,7 @@ func TestAPIKeyUnusableKeyIsListed(t *testing.T) {
 func TestAPIKeyScopesEndpoint(t *testing.T) {
 	d := newDeps(t)
 	h := newKeyRouter(t, d, newKeyService(t, d), false)
-	rec := do(h, request(http.MethodGet, "/api-keys/scopes", "", "", as("acme", "alice")))
+	rec := do(h, request(t, http.MethodGet, "/api-keys/scopes", "", "", as("acme", "alice")))
 	if rec.Code != http.StatusOK || rec.Body.String() != `{"items":[{"area":"notes","levels":["read","write"]}]}`+"\n" {
 		t.Errorf("got %d %s", rec.Code, rec.Body.String())
 	}
@@ -454,7 +454,7 @@ func TestAPIKeyScopesEndpoint(t *testing.T) {
 func TestAPIKeysOffOutsideProxy(t *testing.T) {
 	h := newTestRouter(t, newDeps(t), false, AuthCfg{Method: AuthNone})
 	for _, path := range []string{keyMountPrefix + "/me", apiV0MountPrefix + "/api-keys"} {
-		rec := do(h, httptest.NewRequest(http.MethodGet, path, nil))
+		rec := do(h, httptest.NewRequestWithContext(t.Context(), http.MethodGet, path, nil))
 		if rec.Code != http.StatusNotFound || !strings.HasPrefix(rec.Header().Get("Content-Type"), "application/problem+json") {
 			t.Errorf("%s: got %d %s, want a problem 404", path, rec.Code, rec.Header().Get("Content-Type"))
 		}
@@ -502,10 +502,10 @@ func TestAPIKeyStoreFailuresAreInternal(t *testing.T) {
 		t.Fatal(err)
 	}
 	reqs := []*http.Request{
-		request(http.MethodGet, "/api-keys", "", "", as("acme", "alice")),
-		request(http.MethodPost, "/api-keys", `{"name":"n","scopes":["notes:read"]}`, "", as("acme", "alice")),
-		request(http.MethodDelete, "/api-keys/abc", "", "", as("acme", "alice")),
-		keyRequest(http.MethodGet, "/me", "", testKeyPrefix+"_abc_def"),
+		request(t, http.MethodGet, "/api-keys", "", "", as("acme", "alice")),
+		request(t, http.MethodPost, "/api-keys", `{"name":"n","scopes":["notes:read"]}`, "", as("acme", "alice")),
+		request(t, http.MethodDelete, "/api-keys/abc", "", "", as("acme", "alice")),
+		keyRequest(t, http.MethodGet, "/me", "", testKeyPrefix+"_abc_def"),
 	}
 	for _, req := range reqs {
 		if rec := do(h, req); rec.Code != http.StatusInternalServerError {
@@ -533,34 +533,34 @@ func TestOpenAPIKeyContract(t *testing.T) {
 				wantStatus int
 			}
 			cases := []kase{
-				{"list keys", request(http.MethodGet, "/api-keys", "", "", alice), "/api-keys", http.StatusOK},
-				{"list keys anonymous", request(http.MethodGet, "/api-keys", "", "", nil), "/api-keys", http.StatusUnauthorized},
+				{"list keys", request(t, http.MethodGet, "/api-keys", "", "", alice), "/api-keys", http.StatusOK},
+				{"list keys anonymous", request(t, http.MethodGet, "/api-keys", "", "", nil), "/api-keys", http.StatusUnauthorized},
 				{
-					"create key", request(http.MethodPost, "/api-keys", `{"name":"n","scopes":["notes:read"],"expiresAt":null}`, "", alice),
+					"create key", request(t, http.MethodPost, "/api-keys", `{"name":"n","scopes":["notes:read"],"expiresAt":null}`, "", alice),
 					"/api-keys", http.StatusCreated,
 				},
-				{"create key malformed", request(http.MethodPost, "/api-keys", `{"name":`, "", alice), "/api-keys", http.StatusBadRequest},
+				{"create key malformed", request(t, http.MethodPost, "/api-keys", `{"name":`, "", alice), "/api-keys", http.StatusBadRequest},
 				{
-					"create key unknown scope", request(http.MethodPost, "/api-keys", `{"name":"n","scopes":["x:read"]}`, "", alice),
+					"create key unknown scope", request(t, http.MethodPost, "/api-keys", `{"name":"n","scopes":["x:read"]}`, "", alice),
 					"/api-keys", http.StatusUnprocessableEntity,
 				},
 				{
-					"create key anonymous", request(http.MethodPost, "/api-keys", `{"name":"n","scopes":["notes:read"]}`, "", nil),
+					"create key anonymous", request(t, http.MethodPost, "/api-keys", `{"name":"n","scopes":["notes:read"]}`, "", nil),
 					"/api-keys", http.StatusUnauthorized,
 				},
-				{"scopes", request(http.MethodGet, "/api-keys/scopes", "", "", alice), "/api-keys/scopes", http.StatusOK},
-				{"scopes anonymous", request(http.MethodGet, "/api-keys/scopes", "", "", nil), "/api-keys/scopes", http.StatusUnauthorized},
-				{"revoke key", request(http.MethodDelete, "/api-keys/"+doomed.ID, "", "", alice), "/api-keys/{keyId}", http.StatusNoContent},
-				{"revoke missing key", request(http.MethodDelete, "/api-keys/"+doomed.ID, "", "", alice), "/api-keys/{keyId}", http.StatusNotFound},
-				{"revoke key anonymous", request(http.MethodDelete, "/api-keys/x", "", "", nil), "/api-keys/{keyId}", http.StatusUnauthorized},
+				{"scopes", request(t, http.MethodGet, "/api-keys/scopes", "", "", alice), "/api-keys/scopes", http.StatusOK},
+				{"scopes anonymous", request(t, http.MethodGet, "/api-keys/scopes", "", "", nil), "/api-keys/scopes", http.StatusUnauthorized},
+				{"revoke key", request(t, http.MethodDelete, "/api-keys/"+doomed.ID, "", "", alice), "/api-keys/{keyId}", http.StatusNoContent},
+				{"revoke missing key", request(t, http.MethodDelete, "/api-keys/"+doomed.ID, "", "", alice), "/api-keys/{keyId}", http.StatusNotFound},
+				{"revoke key anonymous", request(t, http.MethodDelete, "/api-keys/x", "", "", nil), "/api-keys/{keyId}", http.StatusUnauthorized},
 
-				{"key: me", keyRequest(http.MethodGet, "/me", "", read.Token), "/me", http.StatusOK},
-				{"key: bad key", keyRequest(http.MethodGet, "/me", "", "nonsense"), "/me", http.StatusUnauthorized},
-				{"key: list notes", keyRequest(http.MethodGet, "/notes", "", read.Token), "/notes", http.StatusOK},
-				{"key: read-only", keyRequest(http.MethodPost, "/notes", `{"title":"x"}`, read.Token), "/notes", http.StatusForbidden},
-				{"key: closed", keyRequest(http.MethodGet, "/tags", "", read.Token), "/tags", http.StatusForbidden},
-				{"key: list keys", keyRequest(http.MethodGet, "/api-keys", "", read.Token), "/api-keys", http.StatusForbidden},
-				{"key: revoke key", keyRequest(http.MethodDelete, "/api-keys/"+read.ID, "", read.Token), "/api-keys/{keyId}", http.StatusForbidden},
+				{"key: me", keyRequest(t, http.MethodGet, "/me", "", read.Token), "/me", http.StatusOK},
+				{"key: bad key", keyRequest(t, http.MethodGet, "/me", "", "nonsense"), "/me", http.StatusUnauthorized},
+				{"key: list notes", keyRequest(t, http.MethodGet, "/notes", "", read.Token), "/notes", http.StatusOK},
+				{"key: read-only", keyRequest(t, http.MethodPost, "/notes", `{"title":"x"}`, read.Token), "/notes", http.StatusForbidden},
+				{"key: closed", keyRequest(t, http.MethodGet, "/tags", "", read.Token), "/tags", http.StatusForbidden},
+				{"key: list keys", keyRequest(t, http.MethodGet, "/api-keys", "", read.Token), "/api-keys", http.StatusForbidden},
+				{"key: revoke key", keyRequest(t, http.MethodDelete, "/api-keys/"+read.ID, "", read.Token), "/api-keys/{keyId}", http.StatusForbidden},
 			}
 			for _, tc := range cases {
 				t.Run(tc.name, func(t *testing.T) {
@@ -574,12 +574,12 @@ func TestOpenAPIKeyContract(t *testing.T) {
 
 			t.Run("too many keys", func(t *testing.T) {
 				for i := range 25 {
-					rec := do(h, request(http.MethodPost, "/api-keys", `{"name":"k`+strconv.Itoa(i)+`","scopes":["notes:read"]}`, "", as("acme", "bob")))
+					rec := do(h, request(t, http.MethodPost, "/api-keys", `{"name":"k`+strconv.Itoa(i)+`","scopes":["notes:read"]}`, "", as("acme", "bob")))
 					if rec.Code != http.StatusCreated {
 						t.Fatalf("create %d: %d", i, rec.Code)
 					}
 				}
-				rec := do(h, request(http.MethodPost, "/api-keys", `{"name":"n","scopes":["notes:read"]}`, "", as("acme", "bob")))
+				rec := do(h, request(t, http.MethodPost, "/api-keys", `{"name":"n","scopes":["notes:read"]}`, "", as("acme", "bob")))
 				if rec.Code != http.StatusConflict {
 					t.Fatalf("status: got %d, want 409", rec.Code)
 				}
@@ -602,10 +602,10 @@ func TestOpenAPIKeyContract(t *testing.T) {
 			req      *http.Request
 			specPath string
 		}{
-			{request(http.MethodGet, "/api-keys", "", "", alice), "/api-keys"},
-			{request(http.MethodPost, "/api-keys", `{"name":"n","scopes":["notes:read"]}`, "", alice), "/api-keys"},
-			{request(http.MethodDelete, "/api-keys/x", "", "", alice), "/api-keys/{keyId}"},
-			{keyRequest(http.MethodGet, "/notes", "", testKeyPrefix+"_abc_def"), "/notes"},
+			{request(t, http.MethodGet, "/api-keys", "", "", alice), "/api-keys"},
+			{request(t, http.MethodPost, "/api-keys", `{"name":"n","scopes":["notes:read"]}`, "", alice), "/api-keys"},
+			{request(t, http.MethodDelete, "/api-keys/x", "", "", alice), "/api-keys/{keyId}"},
+			{keyRequest(t, http.MethodGet, "/notes", "", testKeyPrefix+"_abc_def"), "/notes"},
 		} {
 			rec := do(h, tc.req)
 			if rec.Code != http.StatusInternalServerError {

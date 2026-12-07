@@ -15,13 +15,21 @@ func silentLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
 
+// listenLocal listens on a free local port.
+func listenLocal(t *testing.T) net.Listener {
+	t.Helper()
+	var lc net.ListenConfig
+	ln, err := lc.Listen(t.Context(), "tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatalf("listen: %v", err)
+	}
+	return ln
+}
+
 // freeAddr reserves a free local port and releases it, serveHTTP listens on srv.Addr itself.
 func freeAddr(t *testing.T) string {
 	t.Helper()
-	probe, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("reserve port: %v", err)
-	}
+	probe := listenLocal(t)
 	addr := probe.Addr().String()
 	if cerr := probe.Close(); cerr != nil {
 		t.Fatalf("release port: %v", cerr)
@@ -111,14 +119,11 @@ func TestServeHTTPForceClosesStuckHandler(t *testing.T) {
 // TestServeHTTPListenError asserts a bind failure is returned to the caller
 // instead of panicking in a goroutine.
 func TestServeHTTPListenError(t *testing.T) {
-	busy, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen: %v", err)
-	}
+	busy := listenLocal(t)
 	defer func() { _ = busy.Close() }()
 
 	srv := &http.Server{Addr: busy.Addr().String(), ReadHeaderTimeout: time.Second}
-	err = serveHTTP(context.Background(), srv, silentLogger(), "test")
+	err := serveHTTP(context.Background(), srv, silentLogger(), "test")
 	if err == nil {
 		t.Fatal("expected a listen error for a port in use")
 	}
@@ -127,10 +132,7 @@ func TestServeHTTPListenError(t *testing.T) {
 // TestServeWithGracefulShutdownStopsAllOnFailure asserts that one failing server
 // stops the others and runs the shutdown hook, and that its error is returned.
 func TestServeWithGracefulShutdownStopsAllOnFailure(t *testing.T) {
-	busy, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen: %v", err)
-	}
+	busy := listenLocal(t)
 	defer func() { _ = busy.Close() }()
 
 	servers := []namedServer{
@@ -162,9 +164,10 @@ func TestServeWithGracefulShutdownStopsAllOnFailure(t *testing.T) {
 // dialWithRetry waits for serveHTTP's listener to come up.
 func dialWithRetry(t *testing.T, addr string) (net.Conn, error) {
 	t.Helper()
+	var d net.Dialer
 	var lastErr error
 	for range 50 {
-		conn, err := net.Dial("tcp", addr)
+		conn, err := d.DialContext(t.Context(), "tcp", addr)
 		if err == nil {
 			return conn, nil
 		}

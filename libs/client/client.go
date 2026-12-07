@@ -298,35 +298,43 @@ func (c *Client) do(ctx context.Context, method, path string, body any, wantStat
 // call is do for an operation with several success statuses: it decodes a
 // response of any of them into out and returns which one it was.
 func (c *Client) call(ctx context.Context, method, path string, body, out any, want ...int) (int, error) {
-	resp, data, err := c.send(ctx, method, path, body, "application/json, application/problem+json")
+	resp, err := c.send(ctx, method, path, body, "application/json, application/problem+json")
 	if err != nil {
 		return 0, err
 	}
-	if !slices.Contains(want, resp.StatusCode) {
-		return 0, newProblem(resp, data)
+	if !slices.Contains(want, resp.status) {
+		return 0, newProblem(resp)
 	}
 	if out == nil { // a response without a body, e.g. 204
-		return resp.StatusCode, nil
+		return resp.status, nil
 	}
-	if err := json.Unmarshal(data, out); err != nil {
+	if err := json.Unmarshal(resp.body, out); err != nil {
 		return 0, fmt.Errorf("client: %s %s: decode response: %w", method, path, err)
 	}
-	return resp.StatusCode, nil
+	return resp.status, nil
 }
 
-// send sends the request and reads the response body.
-func (c *Client) send(ctx context.Context, method, path string, body any, accept string) (*http.Response, []byte, error) {
+// response is what send keeps of an HTTP response: the body is read and
+// closed already, so no caller can leak it.
+type response struct {
+	status      int
+	contentType string
+	body        []byte
+}
+
+// send sends the request and reads and closes the response body.
+func (c *Client) send(ctx context.Context, method, path string, body any, accept string) (response, error) {
 	var reqBody io.Reader
 	if body != nil {
 		b, err := json.Marshal(body)
 		if err != nil {
-			return nil, nil, fmt.Errorf("client: encode request: %w", err)
+			return response{}, fmt.Errorf("client: encode request: %w", err)
 		}
 		reqBody = bytes.NewReader(b)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, reqBody)
 	if err != nil {
-		return nil, nil, fmt.Errorf("client: build request: %w", err)
+		return response{}, fmt.Errorf("client: build request: %w", err)
 	}
 	for k, v := range c.headers {
 		req.Header[k] = v
@@ -338,14 +346,14 @@ func (c *Client) send(ctx context.Context, method, path string, body any, accept
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return nil, nil, fmt.Errorf("client: %s %s: %w", method, path, err)
+		return response{}, fmt.Errorf("client: %s %s: %w", method, path, err)
 	}
 	defer func() { _ = resp.Body.Close() }()
 	data, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
 	if err != nil {
-		return nil, nil, fmt.Errorf("client: %s %s: read response: %w", method, path, err)
+		return response{}, fmt.Errorf("client: %s %s: read response: %w", method, path, err)
 	}
-	return resp, data, nil
+	return response{status: resp.StatusCode, contentType: resp.Header.Get("Content-Type"), body: data}, nil
 }
 
 // Sentinel errors a *Problem matches with errors.Is, by status code.
@@ -418,19 +426,20 @@ func (p *Problem) Slug() string {
 // maxDetailLen bounds the Detail taken from a body that is not problem+json.
 const maxDetailLen = 512
 
-func newProblem(resp *http.Response, body []byte) *Problem {
+// newProblem builds the *Problem of an error response.
+func newProblem(resp response) *Problem {
 	p := &Problem{}
-	if strings.HasPrefix(resp.Header.Get("Content-Type"), "application/problem+json") {
-		_ = json.Unmarshal(body, p) // a broken body still yields the status below
+	if strings.HasPrefix(resp.contentType, "application/problem+json") {
+		_ = json.Unmarshal(resp.body, p) // a broken body still yields the status below
 	} else {
-		p.Detail = strings.TrimSpace(string(body))
+		p.Detail = strings.TrimSpace(string(resp.body))
 		if len(p.Detail) > maxDetailLen {
 			p.Detail = strings.ToValidUTF8(p.Detail[:maxDetailLen], "")
 		}
 	}
-	p.Status = resp.StatusCode
+	p.Status = resp.status
 	if p.Title == "" {
-		p.Title = http.StatusText(resp.StatusCode)
+		p.Title = http.StatusText(resp.status)
 	}
 	return p
 }

@@ -22,7 +22,7 @@ import (
 // router then serves no key management and accepts no key.
 func newAPIKeys(cfg AppCfg, db *gorm.DB, owners *tenants.Service, l *slog.Logger) (*pat.Service, error) {
 	if cfg.Auth.Method != router.AuthProxy {
-		return nil, nil
+		return nil, nil //nolint:nilnil // a nil service is the documented "API keys off", which the router checks for
 	}
 	store, err := patdb.New(db)
 	if err != nil {

@@ -700,7 +700,7 @@ func TestOpenAPIResponseContract(t *testing.T) {
 			}
 			for _, tc := range cases {
 				t.Run(tc.name, func(t *testing.T) {
-					rec := serve(r, tc.method, tc.path, tc.body)
+					rec := serve(t, r, tc.method, tc.path, tc.body)
 					if rec.Code != tc.wantStatus {
 						t.Fatalf("status: got %d, want %d; body: %s", rec.Code, tc.wantStatus, rec.Body.String())
 					}
@@ -726,7 +726,7 @@ func childTag(t *testing.T, d testDeps, a notes.Actor, parent uint) uint {
 // the created tag.
 func TestCreateTagLocation(t *testing.T) {
 	r := newTestRouter(t, newDeps(t), false, AuthCfg{Method: AuthNone})
-	rec := serve(r, http.MethodPost, "/tags", `{"name":"work"}`)
+	rec := serve(t, r, http.MethodPost, "/tags", `{"name":"work"}`)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status: got %d, want 201; body: %s", rec.Code, rec.Body.String())
 	}
@@ -744,7 +744,7 @@ func TestCreateTagLocation(t *testing.T) {
 // TestRunJobLocation checks the Location the spec documents on 202 names the run.
 func TestRunJobLocation(t *testing.T) {
 	r := newTestRouter(t, newDeps(t), false, AuthCfg{Method: AuthNone})
-	rec := serve(r, http.MethodPost, "/jobs/scan-notes/runs", "")
+	rec := serve(t, r, http.MethodPost, "/jobs/scan-notes/runs", "")
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("status: got %d, want 202; body: %s", rec.Code, rec.Body.String())
 	}
@@ -758,7 +758,7 @@ func TestRunJobLocation(t *testing.T) {
 	if want := apiV0MountPrefix + "/job-runs/" + run.ID; loc != want {
 		t.Errorf("Location: got %q, want %q", loc, want)
 	}
-	if got := serve(r, http.MethodGet, strings.TrimPrefix(loc, apiV0MountPrefix), ""); got.Code != http.StatusOK {
+	if got := serve(t, r, http.MethodGet, strings.TrimPrefix(loc, apiV0MountPrefix), ""); got.Code != http.StatusOK {
 		t.Errorf("GET Location: got %d, want 200", got.Code)
 	}
 }
@@ -774,7 +774,7 @@ func TestOpenAPIQueueFullContract(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec := serve(h, http.MethodPost, "/jobs/scan-notes/runs", "")
+	rec := serve(t, h, http.MethodPost, "/jobs/scan-notes/runs", "")
 	if rec.Code != http.StatusTooManyRequests {
 		t.Fatalf("status: got %d, want 429", rec.Code)
 	}
@@ -818,7 +818,7 @@ func TestOpenAPIInternalErrorContract(t *testing.T) {
 		{method: http.MethodDelete, path: "/tags/1", specPath: "/tags/{tagId}"},
 	}, jobsCases...) {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
-			rec := serve(h, tc.method, tc.path, tc.body)
+			rec := serve(t, h, tc.method, tc.path, tc.body)
 			if rec.Code != http.StatusInternalServerError {
 				t.Fatalf("status: got %d, want 500", rec.Code)
 			}
@@ -843,7 +843,7 @@ func TestUndocumentedRoutesAnswerProblemJSON(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
-			rec := serve(r, tc.method, tc.path, "")
+			rec := serve(t, r, tc.method, tc.path, "")
 			if rec.Code != tc.wantStatus {
 				t.Fatalf("status: got %d, want %d", rec.Code, tc.wantStatus)
 			}
@@ -854,8 +854,8 @@ func TestUndocumentedRoutesAnswerProblemJSON(t *testing.T) {
 	}
 }
 
-func serve(h http.Handler, method, path, body string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(method, apiV0MountPrefix+path, strings.NewReader(body))
+func serve(t *testing.T, h http.Handler, method, path, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequestWithContext(t.Context(), method, apiV0MountPrefix+path, strings.NewReader(body))
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -931,7 +931,7 @@ func TestOpenAPIUnauthorizedContract(t *testing.T) {
 	}
 	for _, tc := range append(cases, jobsCases...) {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
-			rec := serve(r, tc.method, tc.path, tc.body)
+			rec := serve(t, r, tc.method, tc.path, tc.body)
 			if rec.Code != http.StatusUnauthorized {
 				t.Fatalf("status: got %d, want 401", rec.Code)
 			}

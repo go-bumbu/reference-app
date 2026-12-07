@@ -64,7 +64,7 @@ func TestMiddlewareCoversUnmatchedRoutes(t *testing.T) {
 	}
 	for _, rq := range requests {
 		rec := httptest.NewRecorder()
-		h.ServeHTTP(rec, httptest.NewRequest(rq.method, rq.path, nil))
+		h.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), rq.method, rq.path, nil))
 		if rec.Code != rq.want {
 			t.Fatalf("%s %s: got %d, want %d", rq.method, rq.path, rec.Code, rq.want)
 		}
@@ -130,7 +130,7 @@ func TestRequestLogClientIP(t *testing.T) {
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
 			h, logs := newLoggedRouter(t, Cfg{TrustedProxies: tc.trusted})
-			req := httptest.NewRequest(http.MethodGet, "/api/v0/info", nil)
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v0/info", nil)
 			req.RemoteAddr = "10.0.0.1:4321"
 			req.Header.Set("X-Forwarded-For", "203.0.113.7")
 			h.ServeHTTP(httptest.NewRecorder(), req)
@@ -150,7 +150,7 @@ func TestRequestLogClientIP(t *testing.T) {
 func TestProblemLoggedUnmasked(t *testing.T) {
 	h, logs := newLoggedRouter(t, Cfg{Production: true})
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/v0/notes/42", nil))
+	h.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v0/notes/42", nil))
 	if rec.Code != http.StatusNotFound {
 		t.Fatalf("status: got %d, want 404", rec.Code)
 	}
@@ -194,7 +194,7 @@ func TestRequestID(t *testing.T) {
 		"bad id\nforged=entry":                 false,
 		strings.Repeat("a", maxRequestIDLen+1): false,
 	} {
-		req := httptest.NewRequest(http.MethodGet, "/api/v0/info", nil)
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/v0/info", nil)
 		if in != "" {
 			req.Header.Set(requestIDHeader, in)
 		}

@@ -47,7 +47,10 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
   above the one of `go.mod` raises the `go` line of `tools/go.mod`: pick an older version instead (`go-test-coverage`
   stays at v2.19.0, the last on Go 1.26).
 - **Lint**: `standard` linters plus `nolintlint`, `gocyclo` (15), `gocognit` (15), `nestif` (6) and `gosec`;
-  complexity linters are skipped in `_test.go`. A `//nolint` must name the linter and explain itself — fix the code
+  complexity linters are skipped in `_test.go`. The correctness linters run on tests too: `errorlint`, `nilerr`,
+  `nilnil`, `bodyclose`, `noctx`, `contextcheck`, `rowserrcheck`, `sqlclosecheck`, `forcetypeassert` and
+  `exhaustive` (a switch over an enum lists every value, even with a trailing fallback: there is no
+  `default-signifies-exhaustive`, so a new value fails lint at every switch that misses it). A `//nolint` must name the linter and explain itself — fix the code
   instead when you can. The `formatters:` of `.golangci.yaml` are part of the same run: `gofumpt` (a stricter
   `gofmt`) and `gci` with the import groups standard library, third party, then this module (`localmodule`, read from
   `go.mod`, so a copied project needs no rename). A formatting issue fails `make lint`; run `make fmt` to fix it
@@ -95,6 +98,8 @@ planned fixes are in `TODO.md` → "Fix the verify process"; follow them rather 
   with `time.Now`.
 - **Handler-level tests go through the router** built with `router.New`, so middleware, the guard and problem+json
   mapping are exercised as in production.
+- **Test requests, listeners and dials carry `t.Context()`**: `httptest.NewRequestWithContext(t.Context(), ...)`,
+  `net.ListenConfig.Listen`, `net.Dialer.DialContext` (`noctx` rejects the context-free forms).
 - **Test files resolve repo files relative to themselves** (`runtime.Caller`), never relative to `go test`'s working
   directory (see `specDoc` in `openapi_test.go`).
 - Table-driven tests are welcome; their branching is why the complexity linters skip test files.

@@ -50,7 +50,7 @@ func serveWithGracefulShutdown(l *slog.Logger, servers []namedServer, shutdown f
 		rootCancel()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), appShutdownTimeout)
 		defer cancel()
-		return shutdown(shutdownCtx)
+		return shutdown(shutdownCtx) //nolint:contextcheck // gctx is already canceled here; the hook needs its own budget
 	})
 
 	err := g.Wait()
@@ -65,7 +65,8 @@ func serveWithGracefulShutdown(l *slog.Logger, servers []namedServer, shutdown f
 // is returned synchronously instead of being lost in a goroutine. It serves until
 // ctx is canceled and then shuts the server down.
 func serveHTTP(ctx context.Context, srv *http.Server, l *slog.Logger, name string) error {
-	ln, err := net.Listen("tcp", srv.Addr)
+	var lc net.ListenConfig
+	ln, err := lc.Listen(ctx, "tcp", srv.Addr)
 	if err != nil {
 		return fmt.Errorf("%s server listen: %w", name, err)
 	}
@@ -86,7 +87,7 @@ func serveHTTP(ctx context.Context, srv *http.Server, l *slog.Logger, name strin
 	// it never cancels their request context, so a slow handler runs to completion
 	// regardless of the grace period. Close drops the remaining connections, which
 	// is what actually cancels the request context and lets the process exit.
-	if err := srv.Shutdown(shutdownCtx); err != nil {
+	if err := srv.Shutdown(shutdownCtx); err != nil { //nolint:contextcheck // ctx is already canceled here; the grace period needs its own budget
 		l.Warn(name+" server shutdown error, closing remaining connections",
 			slog.String("component", name), slog.String("error", err.Error()))
 		if cerr := srv.Close(); cerr != nil {

@@ -20,8 +20,8 @@ const (
 
 // request builds an API request with the given identity headers; remote is the
 // peer address ("" keeps httptest's 192.0.2.1).
-func request(method, path, body, remote string, headers map[string]string) *http.Request {
-	req := httptest.NewRequest(method, apiV0MountPrefix+path, strings.NewReader(body))
+func request(t *testing.T, method, path, body, remote string, headers map[string]string) *http.Request {
+	req := httptest.NewRequestWithContext(t.Context(), method, apiV0MountPrefix+path, strings.NewReader(body))
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -59,7 +59,7 @@ func TestAuthNoneIsTheDefaultIdentity(t *testing.T) {
 		t.Run("method="+method, func(t *testing.T) {
 			r := newTestRouter(t, newDeps(t), false, AuthCfg{Method: method})
 			// identity headers mean nothing in none mode
-			code, me := getMe(t, r, request(http.MethodGet, "/me", "", "", map[string]string{userHeader: "mallory"}))
+			code, me := getMe(t, r, request(t, http.MethodGet, "/me", "", "", map[string]string{userHeader: "mallory"}))
 			if code != http.StatusOK {
 				t.Fatalf("status: got %d, want 200", code)
 			}
@@ -119,7 +119,7 @@ func TestAuthProxy(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			r := newTestRouter(t, newDeps(t), false, AuthCfg{Method: AuthProxy, Proxy: tc.cfg})
-			code, me := getMe(t, r, request(http.MethodGet, "/me", "", tc.remote, tc.headers))
+			code, me := getMe(t, r, request(t, http.MethodGet, "/me", "", tc.remote, tc.headers))
 			if code != tc.wantStatus {
 				t.Fatalf("status: got %d, want %d", code, tc.wantStatus)
 			}
@@ -146,7 +146,7 @@ func TestTenantIsolationOverHTTP(t *testing.T) {
 		return rec
 	}
 
-	created := do(request(http.MethodPost, "/notes", `{"title":"acme plans"}`, "", as("acme", "alice")))
+	created := do(request(t, http.MethodPost, "/notes", `{"title":"acme plans"}`, "", as("acme", "alice")))
 	if created.Code != http.StatusCreated {
 		t.Fatalf("create: got %d: %s", created.Code, created.Body.String())
 	}
@@ -157,19 +157,19 @@ func TestTenantIsolationOverHTTP(t *testing.T) {
 	if err := json.Unmarshal(created.Body.Bytes(), &note); err != nil {
 		t.Fatal(err)
 	}
-	_, alice := getMe(t, r, request(http.MethodGet, "/me", "", "", as("acme", "alice")))
+	_, alice := getMe(t, r, request(t, http.MethodGet, "/me", "", "", as("acme", "alice")))
 	if note.CreatedBy != alice.UserID {
 		t.Errorf("createdBy: got %q, want alice's id %q", note.CreatedBy, alice.UserID)
 	}
 
-	if rec := do(request(http.MethodGet, "/notes/"+note.ID, "", "", as("globex", "alice"))); rec.Code != http.StatusNotFound {
+	if rec := do(request(t, http.MethodGet, "/notes/"+note.ID, "", "", as("globex", "alice"))); rec.Code != http.StatusNotFound {
 		t.Errorf("get from another tenant: got %d, want 404", rec.Code)
 	}
-	list := do(request(http.MethodGet, "/notes", "", "", as("globex", "carol")))
+	list := do(request(t, http.MethodGet, "/notes", "", "", as("globex", "carol")))
 	if !strings.Contains(list.Body.String(), `"items":[]`) {
 		t.Errorf("another tenant's list is not empty: %s", list.Body.String())
 	}
-	if rec := do(request(http.MethodGet, "/notes/"+note.ID, "", "", as("acme", "bob"))); rec.Code != http.StatusOK {
+	if rec := do(request(t, http.MethodGet, "/notes/"+note.ID, "", "", as("acme", "bob"))); rec.Code != http.StatusOK {
 		t.Errorf("get from a colleague: got %d, want 200", rec.Code)
 	}
 }
@@ -222,7 +222,7 @@ func TestProvisionFailureIsInternal(t *testing.T) {
 		t.Fatal(err)
 	}
 	rec := httptest.NewRecorder()
-	h.ServeHTTP(rec, request(http.MethodGet, "/me", "", "", nil))
+	h.ServeHTTP(rec, request(t, http.MethodGet, "/me", "", "", nil))
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("status: got %d, want 500", rec.Code)
 	}

@@ -42,12 +42,14 @@ const (
 // String is the level as it appears in a scope: "read", "write" or "none".
 func (l Level) String() string {
 	switch l {
+	case None:
+		return "none"
 	case Read:
 		return "read"
 	case Write:
 		return "write"
 	}
-	return "none"
+	return "none" // a value outside the constants grants nothing either
 }
 
 func parseLevel(s string) (Level, bool) {
@@ -249,6 +251,8 @@ func Check(rule Rule, grant Grant, method string) error {
 			return nil
 		}
 		return &DeniedError{Area: rule.area, Need: need, Have: have}
+	case kindClosed:
+		return ErrClosed
 	}
-	return ErrClosed
+	return ErrClosed // fail closed on a kind no case knows
 }

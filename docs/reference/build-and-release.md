@@ -29,7 +29,9 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webu
   per-package profile credits to the test's own package, so its numbers would only drag the total down. Raise the
   thresholds over time, and never lower them to get a green build.
 - **Lint**: the `standard` linters plus `gosec`, complexity limits (`gocyclo` 15, `gocognit` 15, `nestif` 6, all
-  skipped in tests), and `nolintlint` set so every `//nolint` names its linter and gives a reason. The `formatters:`
+  skipped in tests), correctness linters (`errorlint`, `nilerr`, `nilnil`, `bodyclose`, `noctx`, `contextcheck`,
+  `rowserrcheck`, `sqlclosecheck`, `forcetypeassert`, `exhaustive`; tests included), and `nolintlint` set so every
+  `//nolint` names its linter and gives a reason. The `formatters:`
   section adds `gofumpt` and `gci` (groups: standard, default, `localmodule`) to the same run, so an unformatted
   file fails `make lint`; `localmodule` reads the module path from `go.mod`, so nothing needs renaming.
 - **License check**: `go-licence-detector` checks every module, indirect ones included, against

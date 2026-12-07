@@ -30,12 +30,15 @@ Keep this order. Each step returns an error, and nothing panics:
 
 What the copied code guarantees. Keep these guarantees if you change it:
 
-- **Bind first, then serve.** `net.Listen` runs synchronously, so "port in use" comes back as an error instead of
-  being lost in a goroutine.
+- **Bind first, then serve.** `(*net.ListenConfig).Listen` runs synchronously, so "port in use" comes back as an
+  error instead of being lost in a goroutine. It takes the serve context: `noctx` rejects a bare `net.Listen`.
 - **One `errgroup` for all servers, under a SIGINT/SIGTERM context.** A signal or a failing server stops all of
   them. A process with one dead server and one live one is worse than a clean exit.
 - **Each server has a bounded grace period (10 s), then is closed.** `Shutdown` only waits for in-flight handlers.
   `Close` is what cancels a stuck handler's context and lets the process exit.
+- **The grace periods start from `context.Background()`, not the serve context.** That context is already
+  cancelled when shutdown begins, so a timeout derived from it would end at once. `contextcheck` flags the fresh
+  context; the two calls carry a `//nolint:contextcheck` that says why.
 - **Then the shutdown hook runs, with its own budget (30 s).** Stop background workers there: schedulers, queue
   consumers, task runners. It is a no-op in reference-app because there are none yet. Stop a scheduler before you
   drain its runner, and join both errors, so a stuck scheduler never skips the drain

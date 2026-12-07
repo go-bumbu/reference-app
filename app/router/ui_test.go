@@ -34,7 +34,7 @@ func TestUIIsTheCatchAllOutsideTheAPI(t *testing.T) {
 	for _, tc := range tests {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			h.ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, nil))
+			h.ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), tc.method, tc.path, nil))
 			if rec.Code != tc.wantCode {
 				t.Fatalf("status: got %d, want %d", rec.Code, tc.wantCode)
 			}

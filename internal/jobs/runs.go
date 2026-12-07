@@ -70,7 +70,7 @@ func tenantOf(params []byte) string {
 // Trigger queues a run of the job for the actor's tenant. While the tenant has
 // a run of the job waiting or running, it returns that run with reused true
 // instead of queueing a second one.
-func (s *Service) Trigger(_ context.Context, a Actor, job string) (run Run, reused bool, err error) {
+func (s *Service) Trigger(ctx context.Context, a Actor, job string) (run Run, reused bool, err error) {
 	if a.TenantID == "" {
 		return Run{}, false, ErrNoTenant
 	}
@@ -81,7 +81,7 @@ func (s *Service) Trigger(_ context.Context, a Actor, job string) (run Run, reus
 	if err != nil {
 		return Run{}, false, err
 	}
-	return s.toRun(info), reused, nil
+	return s.toRun(ctx, info), reused, nil
 }
 
 // enqueue queues a run of job for the tenant unless one is waiting or running
@@ -132,7 +132,7 @@ func (f fireEnqueuer) AddRaw(job string, params []byte) (uuid.UUID, bool, error)
 
 // Runs returns the actor's tenant's runs, newest first: those waiting or
 // running and the history the runner keeps.
-func (s *Service) Runs(_ context.Context, a Actor) ([]Run, error) {
+func (s *Service) Runs(ctx context.Context, a Actor) ([]Run, error) {
 	if a.TenantID == "" {
 		return nil, ErrNoTenant
 	}
@@ -146,19 +146,19 @@ func (s *Service) Runs(_ context.Context, a Actor) ([]Run, error) {
 	out := make([]Run, 0, len(tasks))
 	for _, t := range tasks {
 		if _, ok := s.definition(t.Name); ok && tenantOf(t.Params) == a.TenantID {
-			out = append(out, s.toRun(t))
+			out = append(out, s.toRun(ctx, t))
 		}
 	}
 	return out, nil
 }
 
 // Run returns one run of the actor's tenant, or ErrRunNotFound.
-func (s *Service) Run(_ context.Context, a Actor, id string) (Run, error) {
+func (s *Service) Run(ctx context.Context, a Actor, id string) (Run, error) {
 	t, err := s.ownedTask(a, id)
 	if err != nil {
 		return Run{}, err
 	}
-	return s.toRun(t), nil
+	return s.toRun(ctx, t), nil
 }
 
 // Cancel cancels a waiting run, or stops a running one and waits for it to
@@ -229,7 +229,7 @@ func ended(st tempo.TaskStatus) bool {
 }
 
 // toRun maps a tempo task onto a Run, with the progress of a running one.
-func (s *Service) toRun(t tempo.TaskInfo) Run {
+func (s *Service) toRun(ctx context.Context, t tempo.TaskInfo) Run {
 	r := Run{
 		ID:        t.ID.String(),
 		Job:       t.Name,
@@ -240,7 +240,7 @@ func (s *Service) toRun(t tempo.TaskInfo) Run {
 	}
 	// progress is a live-run thing: an ended run never shows a stale count
 	if t.Status == tempo.TaskStatusRunning {
-		if p, ok, err := s.progress.Progress(context.Background(), t.ID); err == nil && ok {
+		if p, ok, err := s.progress.Progress(ctx, t.ID); err == nil && ok {
 			r.Progress = &Progress{Done: p.Done, Total: p.Total, Stage: p.Stage}
 		}
 	}

@@ -7,6 +7,17 @@ linters:
     - gocognit
     - nestif
     - gosec
+    # correctness
+    - errorlint # errors compared or type-asserted without errors.Is / errors.As, or wrapped without %w
+    - nilerr # a non-nil error checked, then nil returned
+    - nilnil # nil result and nil error returned together
+    - bodyclose # an HTTP response body never closed
+    - noctx # a request, listener or dial without a context
+    - contextcheck # a function that receives a context but calls on with a new one
+    - rowserrcheck # sql.Rows.Err not checked
+    - sqlclosecheck # sql.Rows or sql.Stmt never closed
+    - forcetypeassert # a type assertion without the ok result
+    - exhaustive # a switch over an enum that misses a value
 
   # table-driven tests are naturally branchy: skip complexity linters on test files
   exclusions:

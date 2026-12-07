@@ -54,12 +54,15 @@ See [architecture.md](architecture.md) for the tiers, [database.md](database.md)
 
 ## Servers and shutdown (`app/cmd/serve.go`)
 
-- `serveHTTP` binds the listener **before** serving, so a bind error is returned, not lost in a goroutine.
+- `serveHTTP` binds the listener **before** serving (`net.ListenConfig.Listen` with the serve context, as `noctx`
+  requires), so a bind error is returned, not lost in a goroutine.
 - All servers run in one `errgroup` under a `SIGINT`/`SIGTERM` context: a signal or a failing server cancels it and
   every server shuts down (`TestServeWithGracefulShutdownStopsAllOnFailure`).
 - Each server gets 10 s (`serverShutdownTimeout`). `http.Server.Shutdown` only *waits* for in-flight handlers, it
   never cancels them; when the grace period ends, `Close` drops the remaining connections, which is what cancels a
   stuck handler's context (`TestServeHTTPForceClosesStuckHandler`).
+- Both budgets start from `context.Background()`, since the serve context is already cancelled at shutdown; the two
+  calls carry `//nolint:contextcheck` with that reason.
 - The shutdown hook gets 30 s (`appShutdownTimeout`) to stop background workers: `jobs.ShutDown` stops the scheduler
   (no new fires), then the runner, which cancels running runs and waits for them. The hook runs on every exit of
   the servers, a failed bind included. A new worker stops in the same hook.

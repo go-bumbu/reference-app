@@ -112,14 +112,14 @@ func (c *Client) JobRunLog(ctx context.Context, id string, tail int) (string, er
 	if tail > 0 {
 		path += "?tail=" + strconv.Itoa(tail)
 	}
-	resp, data, err := c.send(ctx, http.MethodGet, path, nil, "text/plain, application/problem+json")
+	resp, err := c.send(ctx, http.MethodGet, path, nil, "text/plain, application/problem+json")
 	if err != nil {
 		return "", err
 	}
-	if resp.StatusCode != http.StatusOK {
-		return "", newProblem(resp, data)
+	if resp.status != http.StatusOK {
+		return "", newProblem(resp)
 	}
-	return string(data), nil
+	return string(resp.body), nil
 }
 
 // CreateJobSchedule adds a schedule of the job for the caller's tenant; a bad

@@ -58,6 +58,7 @@ already catalogued with a direction in `TODO.md`. Layering and decisions: [archi
 | CI calling the same make targets as local verify | Implemented | `.github/workflows/ci.yml`: one PR job running `make tools`, `make ui-prepare`, `make verify` — [testing.md](testing.md) → "CI vs local" |
 | Repo hygiene gates: tidy `go.mod`s, shellcheck, spelling | Implemented | `make tidy-check`, `make lint-sh`, `make spell` (`_typos.toml`), all in `verify` — [testing.md](testing.md) |
 | Go formatting gate: `gofumpt`, `gci` import groups | Implemented | `formatters:` in `.golangci.yaml`, checked by `make lint` (in `verify`), fixed by `make fmt` — [testing.md](testing.md) → "Lint" |
+| Go correctness linters: error wrapping, nil returns, unclosed bodies and rows, missing contexts, unchecked type assertions, non-exhaustive enum switches | Implemented | `errorlint`, `nilerr`, `nilnil`, `bodyclose`, `noctx`, `contextcheck`, `rowserrcheck`, `sqlclosecheck`, `forcetypeassert`, `exhaustive` in `.golangci.yaml`, run by `make lint` (in `verify`) — [testing.md](testing.md) → "Lint" |
 | Coverage gate: per package and total, with exclusions | Implemented | `make coverage`: `go-test-coverage` (`tools/go.mod`) with `.testcoverage.yml` — 70% per package, 85% total over `internal/` and `libs/`, `app/` and `main.go` excluded — [testing.md](testing.md) |
 | docker compose setup | Not implemented | `TODO.md` → "pending" |
 | Layer rules enforced in lint | Not implemented | `.go-deps-view.config` only visualizes; depguard planned in `TODO.md` |
