@@ -35,9 +35,13 @@ jobs:
           go-version-file: go.mod
           cache: false
 
+      # An assignment first: bash -e stops on a failing gocache=$(...), but not on
+      # a failing $(...) inside echo, which would write dir=/fuzz.
       - name: Locate the generated corpus
         id: corpus
-        run: echo "dir=$(go env GOCACHE)/fuzz" >> "$GITHUB_OUTPUT"
+        run: |
+          gocache=$(go env GOCACHE)
+          echo "dir=$gocache/fuzz" >> "$GITHUB_OUTPUT"
 
       # A new key every run saves the grown corpus; the prefix restores the latest one.
       - name: Restore the generated corpus
