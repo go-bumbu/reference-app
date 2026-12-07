@@ -65,7 +65,10 @@ func serveWithGracefulShutdown(l *slog.Logger, servers []namedServer, shutdown f
 // is returned synchronously instead of being lost in a goroutine. It serves until
 // ctx is canceled and then shuts the server down. A ctx canceled before the bind
 // is a clean stop: Listen then fails (a hostname needs a lookup, which the
-// canceled ctx aborts), and serveHTTP returns nil instead of that error.
+// canceled ctx aborts), and serveHTTP returns nil instead of that error. Any
+// Listen error on a canceled ctx is a clean stop, a real bind error included: a
+// stop was already requested, and when a failing sibling server canceled ctx, the
+// errgroup returns that server's error.
 func serveHTTP(ctx context.Context, srv *http.Server, l *slog.Logger, name string) error {
 	var lc net.ListenConfig
 	ln, err := lc.Listen(ctx, "tcp", srv.Addr)
