@@ -32,6 +32,8 @@ What the copied code guarantees. Keep these guarantees if you change it:
 
 - **Bind first, then serve.** `(*net.ListenConfig).Listen` runs synchronously, so "port in use" comes back as an
   error instead of being lost in a goroutine. It takes the serve context: `noctx` rejects a bare `net.Listen`.
+  A signal before the bind is a clean stop, not an error: when `Listen` fails and the context is cancelled (a
+  hostname such as `localhost` needs a lookup, which the cancelled context aborts), return nil.
 - **One `errgroup` for all servers, under a SIGINT/SIGTERM context.** A signal or a failing server stops all of
   them. A process with one dead server and one live one is worse than a clean exit.
 - **Each server has a bounded grace period (10 s), then is closed.** `Shutdown` only waits for in-flight handlers.

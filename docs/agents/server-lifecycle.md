@@ -56,6 +56,8 @@ See [architecture.md](architecture.md) for the tiers, [database.md](database.md)
 
 - `serveHTTP` binds the listener **before** serving (`net.ListenConfig.Listen` with the serve context, as `noctx`
   requires), so a bind error is returned, not lost in a goroutine.
+- A signal before the bind is a clean stop: `Listen` fails on the cancelled context (a hostname such as `localhost`
+  needs a lookup), and `serveHTTP` returns nil when `ctx.Err()` is set (`TestServeHTTPCancelledBeforeListen`).
 - All servers run in one `errgroup` under a `SIGINT`/`SIGTERM` context: a signal or a failing server cancels it and
   every server shuts down (`TestServeWithGracefulShutdownStopsAllOnFailure`).
 - Each server gets 10 s (`serverShutdownTimeout`). `http.Server.Shutdown` only *waits* for in-flight handlers, it

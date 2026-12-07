@@ -129,6 +129,19 @@ func TestServeHTTPListenError(t *testing.T) {
 	}
 }
 
+// TestServeHTTPCancelledBeforeListen asserts a stop requested before the server
+// binds is a clean stop, not a listen error. A hostname address such as
+// localhost needs a lookup, which fails on a cancelled context.
+func TestServeHTTPCancelledBeforeListen(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	srv := &http.Server{Addr: "localhost:0", ReadHeaderTimeout: time.Second}
+	if err := serveHTTP(ctx, srv, silentLogger(), "test"); err != nil {
+		t.Fatalf("serveHTTP on a cancelled context: got %v, want nil", err)
+	}
+}
+
 // TestServeWithGracefulShutdownStopsAllOnFailure asserts that one failing server
 // stops the others and runs the shutdown hook, and that its error is returned.
 func TestServeWithGracefulShutdownStopsAllOnFailure(t *testing.T) {
