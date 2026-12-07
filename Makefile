@@ -105,11 +105,11 @@ lint-sh: $(SHELLCHECK) ## run shellcheck on every committed shell script
 # of run: blocks through the pinned shellcheck of bin/ (-shellcheck) and has no pyflakes (-pyflakes=, the workflows
 # hold no python), so nothing on PATH changes its result. zizmor (https://github.com/zizmorcore/zizmor) is the pinned
 # release binary of bin/: it audits them for security issues such as an action uses: pinned to a tag instead of a
-# commit SHA (image refs, docker:// uses: and container: or services: images, are not checked; none are used today),
-# a checkout that does not set persist-credentials (an explicit true passes), workflow-level write permissions that a
-# job of a multi-job workflow inherits (it sets no permissions: of its own), or a cache in a release. --offline makes
-# no GitHub API call, so the result depends on the files alone. Both run, then the target fails if either found an
-# issue.
+# commit SHA, an image (docker:// uses:, a container: or services: image) with no tag or the :latest tag (any other
+# tag passes, so no image has to be pinned to a digest; none are used today), a checkout that does not set
+# persist-credentials (an explicit true passes), workflow-level write permissions that a job of a multi-job workflow
+# inherits (it sets no permissions: of its own), or a cache in a release. --offline makes no GitHub API call, so the
+# result depends on the files alone. Both run, then the target fails if either found an issue.
 .PHONY: lint-actions
 lint-actions: $(SHELLCHECK) $(ZIZMOR) ## check the GitHub workflows with actionlint and zizmor
 	@fail=0; \

@@ -131,9 +131,10 @@ stands in for a green `main` while nothing reaches `main` without a PR, so set t
 - Every workflow pins each action `uses:` to a full commit SHA with its version in a comment (take the SHA from the
   action's own tag) and checks out with `persist-credentials: false`. `make lint-actions` enforces the SHA pin with
   zizmor, and fails a checkout that does not set `persist-credentials` (an explicit `true` passes, so the `false` is
-  a convention that reviewers check, like the version comment). zizmor's default persona does not check image refs
-  (`docker://` in `uses:`, the images of `container:` and `services:`); none are used today. `make lint-actions`
-  also checks the syntax and the `run:` shell with actionlint, so CI checks its own workflows through `make verify`.
+  a convention that reviewers check, like the version comment). zizmor also fails an image (`docker://` in `uses:`,
+  the image of `container:` or `services:`) with no tag or the `:latest` tag; any other tag, such as `postgres:16`,
+  passes, so no image has to be pinned to a digest. None are used today. `make lint-actions` also checks the syntax
+  and the `run:` shell with actionlint, so CI checks its own workflows through `make verify`.
 - `ci.yml` caches golangci-lint's analysis (`~/.cache/golangci-lint`) with `actions/cache`, keyed on the pin
   (`make -s print-GOLANGCI_LINT_VERSION`) and the `go.sum` hash, so a lint run rechecks only what changed.
 - When the repo grows a second component (a desktop app, a website), add its checks to `make verify`, so the one
