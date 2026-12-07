@@ -539,6 +539,23 @@ func TestScheduleValidation(t *testing.T) {
 	})
 }
 
+func TestValidateCronNormalizes(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ in, want string }{
+		{in: "0 3 * * *", want: "0 0 3 * * *"},
+		{in: " 0  */15 * * 1-5 ", want: "0 0 */15 * * 2-6"},
+		{in: "30 0 9 * * MON-FRI", want: "30 0 9 * * MON-FRI"},
+		{in: "30 0  9 * * MON-FRI", want: "30 0 9 * * MON-FRI"},
+		{in: "30\t0 9 * * MON-FRI", want: "30 0 9 * * MON-FRI"},
+		{in: "30 0 9 * * MON-FRI", want: "30 0 9 * * MON-FRI"},
+	} {
+		got, err := validateCron(tc.in)
+		if err != nil || got != tc.want {
+			t.Errorf("validateCron(%q) = %q, %v; want %q", tc.in, got, err, tc.want)
+		}
+	}
+}
+
 func TestUnknownJob(t *testing.T) {
 	forEachDB(t, func(t *testing.T, db *gorm.DB) {
 		svc := newService(t, db, Cfg{})

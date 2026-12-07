@@ -15,6 +15,7 @@ func FuzzValidateCron(f *testing.F) {
 	for _, seed := range []string{
 		"0 3 * * *",
 		"30 0 9 * * MON-FRI",
+		"30 0  9 * * MON-FRI",
 		" 0  */15 * * 1-5 ",
 		"0 0 12 ? * 0,6",
 		"",
