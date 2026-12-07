@@ -147,11 +147,14 @@ tidy-check: ## check go.mod/go.sum and tools/go.mod/go.sum are tidy (go mod tidy
 	echo "✅ go.mod and tools/go.mod are tidy"
 
 # Highest go line go.mod may have. `go get` raises it silently when a dependency needs a newer Go, and every consumer of
-# the module inherits it as their minimum; raise GO_FLOOR on purpose, not by accident.
+# the module inherits it as their minimum; raise GO_FLOOR on purpose, not by accident. It reads the go line with
+# `go mod edit -json`, which only parses go.mod: `go list -m` refuses a go line above the local Go under
+# GOTOOLCHAIN=local, and would fail with its own error before this check could print one.
 GO_FLOOR ?= 1.26.0
 .PHONY: go-floor-check
 go-floor-check: ## check the go line of go.mod is not above GO_FLOOR
-	@go_line=$$(go list -m -f '{{.GoVersion}}') && \
+	@mod_json=$$(go mod edit -json) && \
+	go_line=$$(printf '%s\n' "$$mod_json" | awk -F'"' '$$2 == "Go" { print $$4 }') && \
 	highest=$$(printf '%s\n%s\n' "$(GO_FLOOR)" "$$go_line" | sort -V | tail -n 1) && \
 	if [ "$$go_line" != "$(GO_FLOOR)" ] && [ "$$highest" = "$$go_line" ]; then \
 		echo "❌ go.mod go line $$go_line is above GO_FLOOR $(GO_FLOOR): lower it, or raise GO_FLOOR on purpose"; \
