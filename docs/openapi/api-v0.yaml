@@ -573,8 +573,8 @@ paths:
         when the patch sets the cron and `/enabled` when it does not; the
         schedule is left as it was. An enabled schedule whose last date passed
         after it was saved (it has no `nextRunAt`) is therefore a 422 on any
-        patch that leaves it enabled, even an empty one: set `enabled` to
-        false, or give it a cron that fires again.
+        patch that leaves it enabled without a cron that fires again, even an
+        empty one: set `enabled` to false, or give it a cron that fires again.
       requestBody:
         required: true
         content:
@@ -1267,9 +1267,11 @@ components:
             schedule whose cron never fires again: one whose last date passed
             after it was saved, which the server drops after its last fire and
             skips when it starts. Such a schedule stays enabled; a PATCH that
-            leaves it enabled, even an empty one, is a 422 with the pointer
-            `/enabled`. Set `enabled` to false, or give it a cron that fires
-            again, to clear it.
+            leaves it enabled without setting the cron, even an empty one, is
+            a 422 with the pointer `/enabled`, and one that sets a cron whose
+            dates have also all passed is a 422 with the pointer `/cron`. Set
+            `enabled` to false, or give it a cron that fires again, to clear
+            it.
         createdAt:
           type: string
           format: date-time

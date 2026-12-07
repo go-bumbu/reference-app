@@ -90,6 +90,24 @@ func (r *recorder) got() []string {
 	return slices.Clone(r.scanned)
 }
 
+// lockedBuffer collects log output written from any goroutine.
+type lockedBuffer struct {
+	mu  sync.Mutex
+	buf strings.Builder
+}
+
+func (b *lockedBuffer) Write(p []byte) (int, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.Write(p)
+}
+
+func (b *lockedBuffer) String() string {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.buf.String()
+}
+
 // blockingScan holds every note until release is closed or the run is stopped.
 func blockingScan(release <-chan struct{}) func(context.Context, string, string) error {
 	return func(ctx context.Context, _, _ string) error {
@@ -643,8 +661,11 @@ func TestEnabledScheduleMustFireAgain(t *testing.T) {
 // A schedule stored enabled whose dates have all passed since it was saved, as
 // after a restart past its last year, does not stop Start: the scheduler skips
 // it. It shows enabled with no next run, and a patch that leaves it enabled,
-// even an empty one, is a ValidationError on enabled that changes nothing.
-// Disabling it, or giving it a cron that fires again, clears it.
+// even an empty one, is a ValidationError that changes nothing: on cron when
+// the patch sets a cron that has also passed, else on enabled. Such a patch is
+// refused before the scheduler is touched, so the scheduler logs no error
+// trying to restore the expired schedule. Disabling it, or giving it a cron
+// that fires again, clears it.
 func TestExpiredEnabledScheduleAtStart(t *testing.T) {
 	forEachDB(t, func(t *testing.T, db *gorm.DB) {
 		ctx := context.Background()
@@ -671,7 +692,9 @@ func TestExpiredEnabledScheduleAtStart(t *testing.T) {
 		}
 		expired, renewed := ids[0], ids[1]
 
-		svc := newService(t, db, Cfg{}) // fails the test when Start fails
+		errLog := &lockedBuffer{}
+		logger := slog.New(slog.NewTextHandler(errLog, &slog.HandlerOptions{Level: slog.LevelError}))
+		svc := newService(t, db, Cfg{Logger: logger}) // fails the test when Start fails
 		get := func(id string) Schedule {
 			t.Helper()
 			jobs, err := svc.Jobs(ctx, acme)
@@ -693,14 +716,26 @@ func TestExpiredEnabledScheduleAtStart(t *testing.T) {
 		}
 
 		on := true
-		for _, p := range []SchedulePatch{{}, {Enabled: &on}} {
+		alsoPast := "0 0 4 * * * 2021"
+		for _, tc := range []struct {
+			patch SchedulePatch
+			field string
+		}{
+			{patch: SchedulePatch{}, field: "enabled"},
+			{patch: SchedulePatch{Enabled: &on}, field: "enabled"},
+			{patch: SchedulePatch{Cron: &alsoPast}, field: "cron"},
+			{patch: SchedulePatch{Cron: &alsoPast, Enabled: &on}, field: "cron"},
+		} {
 			var verr *ValidationError
-			if _, err := svc.UpdateSchedule(ctx, acme, ScanNotes, expired, p); !errors.As(err, &verr) || verr.Field != "enabled" {
-				t.Errorf("patch %+v leaving it enabled: got %v, want a ValidationError on enabled", p, err)
+			if _, err := svc.UpdateSchedule(ctx, acme, ScanNotes, expired, tc.patch); !errors.As(err, &verr) || verr.Field != tc.field {
+				t.Errorf("patch %+v leaving it enabled: got %v, want a ValidationError on %s", tc.patch, err, tc.field)
 			}
 		}
 		if got := get(expired); !got.Enabled || got.Cron != past {
 			t.Errorf("the failed patches must change nothing: got %+v", got)
+		}
+		if logged := errLog.String(); logged != "" {
+			t.Errorf("the failed patches must not reach the scheduler, which logged:\n%s", logged)
 		}
 
 		off := false

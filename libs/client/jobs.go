@@ -30,9 +30,11 @@ type JobSchedule struct {
 	// NextRunAt is nil while the schedule is disabled, and on an enabled
 	// schedule whose cron never fires again: one whose last date passed after
 	// it was saved, which the server drops after its last fire and skips when
-	// it starts. It stays enabled, and a patch that leaves it enabled, even an
-	// empty one, is a 422 with the pointer /enabled; a patch with enabled
-	// false, or with a cron that fires again, clears it.
+	// it starts. It stays enabled: a patch that leaves it enabled without
+	// setting the cron, even an empty one, is a 422 with the pointer /enabled,
+	// and one that sets a cron whose dates have also all passed is a 422 with
+	// the pointer /cron. A patch with enabled false, or with a cron that fires
+	// again, clears it.
 	NextRunAt *time.Time `json:"nextRunAt,omitempty"`
 	CreatedAt time.Time  `json:"createdAt"`
 	UpdatedAt time.Time  `json:"updatedAt"`

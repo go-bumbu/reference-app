@@ -29,9 +29,9 @@ const MaxCronYear = 2261
 
 // neverFires is the ValidationError message of an enabled schedule whose cron
 // never fires again: every date it names has passed, as with a year field of
-// past years only. The scheduler refuses to register its trigger
-// (quartz.ErrTriggerExpired) and undoes the save, so the create or update
-// changes nothing. A disabled schedule registers no trigger, so it is stored.
+// past years only. Create and Update refuse it before they reach the
+// scheduler (see expired), so the call changes nothing. A disabled schedule
+// registers no trigger, so it is stored.
 const neverFires = "never fires again, since every date it names has passed"
 
 // cronNeverFires is the message when the cron at fault is the input.
@@ -53,8 +53,10 @@ type Schedule struct {
 	// whose last date passed after it was saved. The scheduler drops it after
 	// its last fire, and Start skips it with a "skipping schedule" warning,
 	// so it does not stop the server. It stays Enabled, and an update that
-	// leaves it enabled, even one that changes nothing, is a ValidationError
-	// on enabled; disabling it, or a cron that fires again, clears it.
+	// leaves it enabled without a new cron, even one that changes nothing, is
+	// a ValidationError on enabled; one with a new cron that has also passed
+	// is a ValidationError on cron. Disabling it, or a cron that fires again,
+	// clears it.
 	NextRunAt time.Time
 	CreatedAt time.Time
 	UpdatedAt time.Time
@@ -124,8 +126,12 @@ func (s *Service) CreateSchedule(ctx context.Context, a Actor, job string, in Sc
 	if n >= MaxSchedulesPerJob {
 		return Schedule{}, ErrTooManySchedules
 	}
+	if in.Enabled && s.expired(cron) {
+		return Schedule{}, &ValidationError{Field: "cron", Msg: cronNeverFires}
+	}
 	info, err := s.sched.Create(ctx, schedule.Schedule{TaskName: job, Cron: cron, Params: params, Enabled: in.Enabled})
 	if errors.Is(err, quartz.ErrTriggerExpired) {
+		// its last date passed since expired: the scheduler undid the save
 		return Schedule{}, &ValidationError{Field: "cron", Msg: cronNeverFires}
 	}
 	if err != nil {
@@ -163,22 +169,47 @@ func (s *Service) UpdateSchedule(ctx context.Context, a Actor, job, id string, p
 	if p.Enabled != nil {
 		upd.Enabled = *p.Enabled
 	}
+	// Checked before the scheduler: on a failed update it restores the stored
+	// schedule, and logs an error when that one has expired too.
+	if upd.Enabled && s.expired(upd.Cron) {
+		return Schedule{}, neverFiresError(p)
+	}
 	out, err := s.sched.Update(ctx, upd)
 	if errors.Is(err, schedule.ErrScheduleNotFound) {
 		return Schedule{}, ErrScheduleNotFound
 	}
 	if errors.Is(err, quartz.ErrTriggerExpired) {
-		// the field at fault is the one the patch sets: a new cron, or else
-		// enabled, on a stored cron that never fires again
-		if p.Cron != nil {
-			return Schedule{}, &ValidationError{Field: "cron", Msg: cronNeverFires}
-		}
-		return Schedule{}, &ValidationError{Field: "enabled", Msg: "must be false: the schedule's cron " + neverFires}
+		// its last date passed since expired: the scheduler undid the save
+		return Schedule{}, neverFiresError(p)
 	}
 	if err != nil {
 		return Schedule{}, fmt.Errorf("update schedule: %w", err)
 	}
 	return toSchedule(out), nil
+}
+
+// neverFiresError is the ValidationError of a patch that leaves a schedule
+// enabled with a cron that never fires again. The field at fault is the one
+// the patch sets: a new cron, or else enabled, on a stored cron that never
+// fires again.
+func neverFiresError(p SchedulePatch) error {
+	if p.Cron != nil {
+		return &ValidationError{Field: "cron", Msg: cronNeverFires}
+	}
+	return &ValidationError{Field: "enabled", Msg: "must be false: the schedule's cron " + neverFires}
+}
+
+// expired reports whether cron, a valid Quartz form, never fires again in the
+// scheduler's time zone: every date it names has passed. The scheduler would
+// refuse to register it (quartz.ErrTriggerExpired). Any other error is left to
+// the scheduler, which builds the same trigger and reports it.
+func (s *Service) expired(cron string) bool {
+	trigger, err := quartz.NewCronTriggerWithLoc(schedule.NormalizeCron(cron), s.loc)
+	if err != nil {
+		return false
+	}
+	_, err = trigger.NextFireTime(time.Now().UnixNano())
+	return errors.Is(err, quartz.ErrTriggerExpired)
 }
 
 // DeleteSchedule deletes one of the actor's tenant's schedules of the job.

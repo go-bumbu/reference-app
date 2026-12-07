@@ -132,6 +132,7 @@ type definition struct {
 type Service struct {
 	runner   *tempo.QueueRunner
 	sched    *schedule.Scheduler
+	loc      *time.Location // the time zone of every cron, the scheduler's
 	logs     *filelog.Store
 	progress *tempo.MemTaskProgressSink
 	defs     []definition
@@ -187,6 +188,7 @@ func New(db *gorm.DB, cfg Cfg) (*Service, error) {
 
 	s := &Service{
 		runner:   runner,
+		loc:      cfg.Location,
 		logs:     logs,
 		progress: progress,
 		notes:    cfg.Notes,
@@ -224,6 +226,9 @@ func applyDefaults(cfg *Cfg) {
 	}
 	if cfg.HistorySize < 1 {
 		cfg.HistorySize = DefaultHistorySize
+	}
+	if cfg.Location == nil {
+		cfg.Location = time.Local
 	}
 	if cfg.Logger == nil {
 		cfg.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
