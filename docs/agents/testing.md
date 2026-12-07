@@ -7,8 +7,8 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
 
 | Target | What it runs |
 |---|---|
-| `make test` | `go test ./...` — the fast suite, SQLite only; writes the cover profile `coverage.out` |
-| `make test-alldbs` | `go test ./... -cover` with `TESTDBS_ALL=1`: module tests on Postgres too (needs docker) |
+| `make test` | `go test ./... -race -shuffle=$(TEST_SHUFFLE)` — the fast suite, SQLite only; writes the cover profile `coverage.out` |
+| `make test-alldbs` | `go test ./... -race -shuffle=$(TEST_SHUFFLE) -cover` with `TESTDBS_ALL=1`: module tests on Postgres too (needs docker) |
 | `make coverage` | the coverage gate on `coverage.out`; runs no tests, so run `make test` first |
 | `make lint` | `golangci-lint run` (v2; CI pins v2.13.2) |
 | `make spec-lint` | spectral on `docs/openapi/api-v0.yaml` with `.spectral.yaml`, failing on warnings |
@@ -19,6 +19,10 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
 **Before calling work done run `make verify`, plus `make test-alldbs` when a store or migration changed.**
 `verify` does not stop at the first failure: it runs every check and reports all failures in one run.
 
+- **Race detector and shuffled order**: both test targets run with `-race` (it needs cgo: `CGO_ENABLED=1` and a C
+  compiler) and `-shuffle=$(TEST_SHUFFLE)`. `TEST_SHUFFLE` defaults to the fixed seed `1`, so every run uses the same
+  order and an order-dependent test fails every time, not by chance. Run `TEST_SHUFFLE=on make test` to try a random
+  order; a failing package prints its seed as `-test.shuffle N`, and `TEST_SHUFFLE=N make test` replays that order.
 - **Coverage gate**: every package under `internal/` and `libs/` must reach **70%** on its own
   (`COVERAGE_THRESHOLD`); `app/` is not gated. It reads the profile `make test` wrote, so `verify` runs the suite
   once; a package with no data in the profile fails. If a package falls below, write the missing tests — never lower the

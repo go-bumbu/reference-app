@@ -8,13 +8,18 @@ default: help
 #==========================================================================================
 # Cover profile written by `make test` and read by `make coverage`, so verify runs the suite once.
 COVER_PROFILE ?= coverage.out
+# Test order seed: a fixed seed makes every run use the same order, so an order-dependent test fails every time, not
+# by chance. TEST_SHUFFLE=on picks a random seed (printed as -test.shuffle) to explore other orders locally.
+TEST_SHUFFLE ?= 1
+# -race needs cgo (CGO_ENABLED=1 and a C compiler); -covermode=atomic is the mode -race requires.
+GO_TEST_FLAGS := -race -shuffle=$(TEST_SHUFFLE)
 
-test: ## run fast go tests, writing the cover profile the coverage gate reads
+test: ## run fast go tests with -race and -shuffle, writing the cover profile the coverage gate reads
 	@rm -f $(COVER_PROFILE)
-	@go test ./... -covermode=atomic -coverprofile=$(COVER_PROFILE)
+	@go test ./... $(GO_TEST_FLAGS) -covermode=atomic -coverprofile=$(COVER_PROFILE)
 
 test-alldbs: ## run go tests on every database, Postgres included (needs docker)
-	@TESTDBS_ALL=1 go test ./... -cover
+	@TESTDBS_ALL=1 go test ./... $(GO_TEST_FLAGS) -covermode=atomic -cover
 
 lint: ## run go linter
 	# depends on https://github.com/golangci/golangci-lint

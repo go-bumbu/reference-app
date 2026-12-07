@@ -9,7 +9,7 @@ How a new app checks its quality and ships. Copy the `Makefile`, `.golangci.yaml
 
 | Target | Runs |
 |---|---|
-| `make test` / `make test-alldbs` | Go tests; the second adds Postgres through testdbs (needs docker) |
+| `make test` / `make test-alldbs` | Go tests with `-race` (needs cgo) and `-shuffle` on a fixed seed (`TEST_SHUFFLE`, `on` for a random order); the second adds Postgres through testdbs (needs docker) |
 | `make lint` | golangci-lint v2 (pin the same version locally and in CI) |
 | `make spec-lint` | spectral on the OpenAPI spec |
 | `make ui-test` | `vue-tsc` + Vitest |
