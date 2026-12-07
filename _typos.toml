@@ -11,8 +11,6 @@ extend-exclude = [
   "webui/package-lock.json",
   # fuzz corpus: inputs are deliberately odd
   "**/testdata/fuzz/**",
-  # the user's task list, edited by hand only
-  "TODO.md",
 ]
 
 [default]

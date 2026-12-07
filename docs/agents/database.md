@@ -105,7 +105,7 @@ The tag tree is a closure table kept by [`github.com/go-bumbu/closure-tree`](htt
 
 `New` runs `AutoMigrate` for the module's rows on every start. It adds tables, columns and indexes but never drops
 or renames; a rename or a type change needs a hand-written step in the module's `migrate` until a versioned
-migration tool is chosen. Nothing in `TODO.md` picks one yet — ask before introducing one.
+migration tool is chosen. None is chosen yet — ask before introducing one.
 
 ## Tests
 

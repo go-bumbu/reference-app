@@ -102,8 +102,9 @@ All settled at bootstrap (2026-11-09, commit `650c99c`) unless dated otherwise.
 - **API keys live on their own mount** (2026-11-13): `/api/key/v0` serves the same routes for keys, so the proxy
   bypasses its login on that path alone and neither mount reads the other's credential; each route declares its key
   rule where it is registered, and the scope model is the agnostic `libs/keyscope` —
-  [auth-and-tenancy.md](auth-and-tenancy.md). Per-route declarations replace codex's central allowlist; reviewing
-  that choice is in `TODO.md`.
+  [auth-and-tenancy.md](auth-and-tenancy.md). Per-route declarations replace codex's central allowlist; a review
+  of that choice, against a central allowlist or rules derived from the OpenAPI spec (`x-api-key-scope`), is in the
+  project's task tracker.
 - **Placeholders a copy must rename** are marked `// TODO replace` (`appName`, `EnvVarPrefix`, `problemBaseURI`),
   or `# TODO replace` in YAML (the module path in the `depguard` rules of `.golangci.yaml`).
 
