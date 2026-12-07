@@ -93,6 +93,17 @@ mod-verify: ## check the downloaded modules match go.sum
 	@go mod download
 	@go mod verify
 
+# go mod tidy -diff changes nothing: it prints the diff tidy would make and exits 1 when there is one. tools/go.mod is a
+# module of its own, so it is checked with go -C tools, never with -modfile from the root (that would tidy the main
+# module's packages). Both are checked, then the target fails if either is not tidy.
+.PHONY: tidy-check
+tidy-check: ## check go.mod/go.sum and tools/go.mod/go.sum are tidy (go mod tidy -diff)
+	@fail=0; \
+	go mod tidy -diff || { echo "❌ go.mod/go.sum are not tidy: run go mod tidy"; fail=1; }; \
+	go -C tools mod tidy -diff || { echo "❌ tools/go.mod/go.sum are not tidy: run go -C tools mod tidy"; fail=1; }; \
+	if [ $$fail -ne 0 ]; then exit 1; fi; \
+	echo "✅ go.mod and tools/go.mod are tidy"
+
 # Highest go line go.mod may have. `go get` raises it silently when a dependency needs a newer Go, and every consumer of
 # the module inherits it as their minimum; raise GO_FLOOR on purpose, not by accident.
 GO_FLOOR ?= 1.26.0
@@ -137,7 +148,7 @@ ui-test: ## run the web UI type check and unit tests (needs node)
 .PHONY: verify
 verify: ## run all checks; runs every check and fails if any fail
 	@fail=0; \
-	for target in mod-verify go-floor-check test license-check lint coverage spec-lint ui-test ui-build; do \
+	for target in mod-verify tidy-check go-floor-check test license-check lint coverage spec-lint ui-test ui-build; do \
 		echo "==================== make $$target ===================="; \
 		$(MAKE) --no-print-directory $$target || fail=1; \
 	done; \

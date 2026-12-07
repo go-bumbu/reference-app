@@ -47,6 +47,7 @@ Tool versions are pinned in one place, shared by local make and CI:
 - **Go tools** (go-licence-detector): `tools/go.mod`, a separate module, run through `go tool -modfile=tools/go.mod`.
   Bump with `go -C tools get -tool <module>@<version>` and `go -C tools mod tidy`. Never run
   `go mod tidy -modfile=tools/go.mod` (or `go get -modfile=...`) from the root: it acts on the main module.
+  `make tidy-check` (part of `make verify`) fails when `go.mod` or `tools/go.mod` is not tidy.
 - **spectral**: `SPECTRAL_VERSION` in the `Makefile`, run through npx.
 - **Node**: `webui/.nvmrc`, which the workflows' setup-node reads through `node-version-file`.
 - **Go**: the `go` line of `go.mod`, which the workflows' setup-go reads through `go-version-file`.

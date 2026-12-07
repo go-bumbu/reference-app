@@ -15,8 +15,9 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webu
 | `make ui-test` | `vue-tsc` + Vitest |
 | `make ui-build` | `npm run build` into the gitignored `webui/dist`, after `make ui-prepare`; catches a broken production build without touching the embedded UI |
 | `make mod-verify` | `go mod download` + `go mod verify`: the module cache matches `go.sum` |
+| `make tidy-check` | `go mod tidy -diff` for `go.mod` and `go -C tools mod tidy -diff` for `tools/go.mod`: fails when either is not tidy |
 | `make go-floor-check` | the `go` line of `go.mod` is not above `GO_FLOOR`, the minimum Go your consumers inherit |
-| `make verify` | mod-verify, go-floor-check, test, license-check, lint, coverage, spec-lint, ui-test, ui-build |
+| `make verify` | mod-verify, tidy-check, go-floor-check, test, license-check, lint, coverage, spec-lint, ui-test, ui-build |
 | `make fuzz` | every fuzz target for `FUZZTIME` (10s) each; random, so not part of `verify` |
 
 - **Coverage gate: at least 70% per package** across `internal/` and `libs/` (`COVERAGE_THRESHOLD`). `app/` is
