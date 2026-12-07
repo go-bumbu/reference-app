@@ -19,7 +19,7 @@ func TestJSONHandlerWritesUTCTimes(t *testing.T) {
 	h := newJSONHandler(&buf, slog.LevelInfo)
 
 	r := slog.NewRecord(at, slog.LevelInfo, "hello", 0)
-	r.AddAttrs(slog.Time("at", at))
+	r.AddAttrs(slog.Time("at", at), slog.Group("g", slog.Any("valuer", timeValuer{at})))
 	if err := h.Handle(t.Context(), r); err != nil {
 		t.Fatalf("Handle: %v", err)
 	}
@@ -47,4 +47,19 @@ func TestJSONHandlerWritesUTCTimes(t *testing.T) {
 	if want := "2026-03-04T08:20:30Z"; got["at"] != want {
 		t.Errorf("at attribute = %#v, want %q", got["at"], want)
 	}
+
+	// The formatter handler does not resolve a LogValuer, so the grouped time reaches the JSON handler as a
+	// time.Time with its +02:00 offset; ReplaceAttr must convert it whatever its key or group.
+	group, ok := got["g"].(map[string]any)
+	if !ok {
+		t.Fatalf("g field = %#v, want an object", got["g"])
+	}
+	if want := "2026-03-04T08:20:30Z"; group["valuer"] != want {
+		t.Errorf("g.valuer attribute = %#v, want %q", group["valuer"], want)
+	}
 }
+
+// timeValuer is a slog.LogValuer that resolves to its time, as it is.
+type timeValuer struct{ t time.Time }
+
+func (v timeValuer) LogValue() slog.Value { return slog.TimeValue(v.t) }
