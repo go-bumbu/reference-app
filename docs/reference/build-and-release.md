@@ -3,7 +3,8 @@
 How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webui/.nvmrc`, `.golangci.yaml`,
 `.spectral.yaml`, `_typos.toml`, `.gitleaks.toml`, `.testcoverage.yml`, `lefthook.yml`, `zarf/allowedLicenses.json`,
 `.github/workflows/{ci,release,fuzz,vuln}.yml`, `.github/golangci-lint-matcher.json`, both `.goreleaser*.yaml` files and
-`zarf/{packaging,docker}/`. Then apply the renames in [README.md](README.md). Background:
+`zarf/{packaging,docker}/`, and give your `go.mod` a `toolchain` line (`go mod edit -toolchain=go1.x.y`). Then apply
+the renames in [README.md](README.md). Background:
 [../agents/testing.md](../agents/testing.md) and [../agents/releasing.md](../agents/releasing.md).
 
 ## Local gates
@@ -62,8 +63,11 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webu
   `TYPOS_SHA256_<os>_<arch>`, `ZIZMOR_SHA256_<os>_<arch>`): update those with the version. `make print-VAR` prints a pin
   or path for CI. Add `/bin/` to your `.gitignore`: `make tag` and goreleaser refuse a dirty tree. Go tools (actionlint,
   gitleaks, govulncheck, go-licence-detector, go-test-coverage, lefthook) go in `tools/go.mod`, spectral's version in `SPECTRAL_VERSION` (run through
-  npx), and Node's in `webui/.nvmrc`, which setup-node reads through `node-version-file`. The workflows hold no tool
-  version of their own: they run `make tools` and the make targets.
+  npx), and Node's in `webui/.nvmrc`, which setup-node reads through `node-version-file`. Go's own version is the
+  `toolchain` line of `go.mod` (`go mod edit -toolchain=go1.x.y`): setup-go installs it through
+  `go-version-file: go.mod` in every workflow, and `make vuln` scans its standard library, so that one edit moves CI,
+  the release and the scan together. The workflows hold no tool version of their own: they run `make tools` and the
+  make targets.
 - `verify` runs every target, collects the failures and fails at the end, so one run reports all of them. `check`
   runs its shorter list the same way; `verify` does not call `check`, so the tests run once.
 - `make test` writes one cover profile and `make coverage` gates on it, so `verify` runs the suite once.
