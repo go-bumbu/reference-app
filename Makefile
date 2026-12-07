@@ -22,6 +22,12 @@ TYPOS_SHA256_linux_amd64 := e9f7ad767336661a22b4977e929bdb8fef3d3d1ddb630e0cace6
 TYPOS_SHA256_linux_arm64 := 836dc050ba38f728ec8ed35ecb6d47d2959a8a6a9f22003c2dac0e08e605f7e6
 TYPOS_SHA256_darwin_amd64 := 5324d78ad8e0ee0579e515fdfb473c5730b5c76ebbc3da99832f5c48bd08e3b2
 TYPOS_SHA256_darwin_arm64 := a4877e9ec7062dcd4115a65184c31452dbdc59f06e42c81e13a2230710d92717
+# zizmor publishes no checksums file either: its sha256 per platform is pinned the same way (--repo zizmorcore/zizmor).
+ZIZMOR_VERSION := v1.33.1
+ZIZMOR_SHA256_linux_amd64 := 3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43
+ZIZMOR_SHA256_linux_arm64 := aa487c792a7cbbe86e4f8dccd3b66de33b3b51813c090aaa0842d7ea08a3fc35
+ZIZMOR_SHA256_darwin_amd64 := 8b609d38243c6dd6ddd29bf93d02d886eb507383fe4735b1cde73e66e4de4f29
+ZIZMOR_SHA256_darwin_arm64 := 68516d45723aac36e9c87c47d56e8418009fcb919c6ceb44514d85b9d0c1c011
 # spectral runs through npx, which fetches this exact version.
 SPECTRAL_VERSION := 6.15.0
 
@@ -49,6 +55,9 @@ SHELLCHECK_ARCH = $(patsubst arm64,aarch64,$(patsubst amd64,x86_64,$(TOOLS_ARCH)
 TYPOS := $(TOOLS_BIN)/typos-$(TYPOS_VERSION)
 # typos names its archives typos-<version>-<target> with Rust target triples (static musl builds on linux).
 TYPOS_TARGET = $(patsubst arm64,aarch64,$(patsubst amd64,x86_64,$(TOOLS_ARCH)))-$(patsubst darwin,apple-darwin,$(patsubst linux,unknown-linux-musl,$(TOOLS_OS)))
+ZIZMOR := $(TOOLS_BIN)/zizmor-$(ZIZMOR_VERSION)
+# zizmor names its archives zizmor-<target> with Rust target triples (glibc builds on linux), no version in the name.
+ZIZMOR_TARGET = $(patsubst arm64,aarch64,$(patsubst amd64,x86_64,$(TOOLS_ARCH)))-$(patsubst darwin,apple-darwin,$(patsubst linux,unknown-linux-gnu,$(TOOLS_OS)))
 
 default: help
 
@@ -81,14 +90,31 @@ fmt: $(GOLANGCI_LINT) ## format the go code in place (gofumpt and gci, the forma
 	@$(GOLANGCI_LINT) fmt
 
 # shellcheck (https://github.com/koalaman/shellcheck) is the pinned release binary of bin/, fetched on first use. It
-# checks the committed *.sh files only: the shell of workflow run: blocks is left to actionlint (which runs shellcheck on
-# them; planned in TODO.md), and Makefile recipes are not checked. The list is read first, so a failing git ls-files
-# fails the target instead of checking nothing; one path per line (core.quotePath=false keeps non-ASCII names as is).
+# checks the committed *.sh files only: the shell of workflow run: blocks is left to actionlint (`make lint-actions`,
+# which runs this same shellcheck on them), and Makefile recipes are not checked. The list is read first, so a failing
+# git ls-files fails the target instead of checking nothing; one path per line (core.quotePath=false keeps non-ASCII
+# names as is).
 .PHONY: lint-sh
 lint-sh: $(SHELLCHECK) ## run shellcheck on every committed shell script
 	@list=$$(git -c core.quotePath=false ls-files '*.sh') || exit 1; \
 	if [ -n "$$list" ]; then printf '%s\n' "$$list" | tr '\n' '\0' | xargs -0 $(SHELLCHECK); fi
 	@echo "✅ shellcheck found no issues"
+
+# The GitHub workflows of .github/workflows. actionlint (https://github.com/rhysd/actionlint), pinned in tools/go.mod,
+# checks their syntax, expressions and action inputs, with no file arguments every workflow of .github/workflows; it
+# runs the shell of run: blocks through the pinned shellcheck of bin/ (-shellcheck) and has no pyflakes (-pyflakes=,
+# the workflows hold no python), so nothing on PATH changes its result. zizmor (https://github.com/zizmorcore/zizmor)
+# is the pinned release binary of bin/: it audits them for security issues such as an action pinned to a tag instead
+# of a commit SHA, a checkout that keeps its credentials, write permissions for the whole workflow, or a cache in a
+# release. --offline makes no GitHub API call, so the result depends on the files alone. Both run, then the target
+# fails if either found an issue.
+.PHONY: lint-actions
+lint-actions: $(SHELLCHECK) $(ZIZMOR) ## check the GitHub workflows with actionlint and zizmor
+	@fail=0; \
+	$(GO_TOOL) actionlint -shellcheck=$(SHELLCHECK) -pyflakes= || { echo "❌ actionlint found issues"; fail=1; }; \
+	$(ZIZMOR) --offline .github/workflows || { echo "❌ zizmor found issues"; fail=1; }; \
+	if [ $$fail -ne 0 ]; then exit 1; fi; \
+	echo "✅ actionlint and zizmor found no issues"
 
 # typos (https://github.com/crate-ci/typos) is the pinned release binary of bin/, fetched on first use. It walks the
 # repo like git (ignored files skipped, dotfiles included) and checks docs, comments, strings and identifiers; the
@@ -186,7 +212,7 @@ ui-test: ## run the web UI type check and unit tests (needs node)
 .PHONY: verify
 verify: ## run all checks; runs every check and fails if any fail
 	@fail=0; \
-	for target in mod-verify tidy-check go-floor-check test license-check lint lint-sh spell coverage spec-lint ui-test ui-build; do \
+	for target in mod-verify tidy-check go-floor-check test license-check lint lint-sh lint-actions spell coverage spec-lint ui-test ui-build; do \
 		echo "==================== make $$target ===================="; \
 		$(MAKE) --no-print-directory $$target || fail=1; \
 	done; \
@@ -299,8 +325,11 @@ $(SHELLCHECK):
 $(TYPOS):
 	$(call fetch-release,https://github.com/crate-ci/typos/releases/download/$(TYPOS_VERSION),typos-$(TYPOS_VERSION)-$(TYPOS_TARGET).tar.gz,sha256:$(TYPOS_SHA256_$(TOOLS_OS)_$(TOOLS_ARCH)),./typos,$@)
 
+$(ZIZMOR):
+	$(call fetch-release,https://github.com/zizmorcore/zizmor/releases/download/$(ZIZMOR_VERSION),zizmor-$(ZIZMOR_TARGET).tar.gz,sha256:$(ZIZMOR_SHA256_$(TOOLS_OS)_$(TOOLS_ARCH)),zizmor,$@)
+
 .PHONY: tools
-tools: $(GOLANGCI_LINT) $(GORELEASER) $(SHELLCHECK) $(TYPOS) ## download the pinned tools into bin/ (and the Go tools of tools/go.mod)
+tools: $(GOLANGCI_LINT) $(GORELEASER) $(SHELLCHECK) $(TYPOS) $(ZIZMOR) ## download the pinned tools into bin/ (and the Go tools of tools/go.mod)
 	@go -C tools mod download
 
 # Print a make variable, so CI reads the pins and tool paths from here: `make -s print-GORELEASER_VERSION`. A name make

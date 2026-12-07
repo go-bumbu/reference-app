@@ -12,7 +12,8 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
 | `make coverage` | the coverage gate: `go-test-coverage` with `.testcoverage.yml` on `coverage.out`; runs no tests, so run `make test` first |
 | `make lint` | `golangci-lint run` with the pinned release binary `bin/golangci-lint-$(GOLANGCI_LINT_VERSION)`, downloaded and checksum-checked on first use (`make tools`); none needed on `PATH`. It checks formatting too: a file the formatters of `.golangci.yaml` would change fails it |
 | `make fmt` | `golangci-lint fmt` with the same binary: rewrites the Go files with the formatters (`gofumpt`, `gci`), the fix for a formatting failure of `make lint`; not a gate and not in `verify` |
-| `make lint-sh` | shellcheck on every committed `*.sh` (`git ls-files '*.sh'`: today `zarf/packaging/*.sh`) with the pinned release binary `bin/shellcheck-$(SHELLCHECK_VERSION)` (`make tools`). The shell of workflow `run:` blocks is left to actionlint, and Makefile recipes are not checked |
+| `make lint-sh` | shellcheck on every committed `*.sh` (`git ls-files '*.sh'`: today `zarf/packaging/*.sh`) with the pinned release binary `bin/shellcheck-$(SHELLCHECK_VERSION)` (`make tools`). The shell of workflow `run:` blocks is checked by `make lint-actions`, and Makefile recipes are not checked |
+| `make lint-actions` | the GitHub workflows of `.github/workflows`: actionlint (pinned in `tools/go.mod`) checks their syntax, expressions and action inputs, and the shell of `run:` blocks with the pinned `bin/shellcheck-$(SHELLCHECK_VERSION)` (`-shellcheck`; `-pyflakes=` turns pyflakes off), so nothing on `PATH` changes the result. zizmor, the pinned release binary `bin/zizmor-$(ZIZMOR_VERSION)` (`make tools`), audits them for security issues with `--offline` (no GitHub API call): every `uses:` pinned to a full commit SHA with its version in a comment, `persist-credentials: false` on every checkout, write permissions per job instead of for the whole workflow, no setup-go or setup-node cache in `release.yml`. Fix a finding; do not silence it. Both run, then the target fails if either found an issue |
 | `make spell` | typos with the pinned release binary `bin/typos-$(TYPOS_VERSION)` (`make tools`) on every file git does not ignore, dotfiles included: docs, comments, strings and identifiers. `_typos.toml` holds the exclusions (`go.sum`, `webui/package-lock.json`, `**/testdata/fuzz/**`, `TODO.md`) and the allowed words: add a false positive there with a comment, fix a real typo |
 | `make spec-lint` | spectral on `docs/openapi/api-v0.yaml` with `.spectral.yaml`, failing on warnings |
 | `make ui-test` | `vue-tsc --noEmit` + `vitest run` in `webui/` |
@@ -20,7 +21,7 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
 | `make mod-verify` | `go mod download` + `go mod verify`: fails when a downloaded module does not match `go.sum` (download first, since `go mod verify` skips modules not in the cache) |
 | `make tidy-check` | `go mod tidy -diff` for the main module and `go -C tools mod tidy -diff` for `tools/go.mod`: prints the diff and fails when either `go.mod`/`go.sum` pair is not tidy; changes nothing. Fix with `go mod tidy` or `go -C tools mod tidy`, never `-modfile=tools/go.mod` |
 | `make go-floor-check` | fails when the `go` line of `go.mod` (`go mod edit -json`) is above `GO_FLOOR` (1.26.0), compared with `sort -V`, and when `go.mod` has no `go` line: `go get` raises it silently and every consumer inherits it; raise `GO_FLOOR` on purpose. It does not check `tools/go.mod`: keep that `go` line at or below the one of `go.mod` (the Go CI installs), and give it no `toolchain` line, or CI downloads a newer Go |
-| `make verify` | `mod-verify` + `tidy-check` + `go-floor-check` + `test` + `license-check` + `lint` + `lint-sh` + `spell` + `coverage` + `spec-lint` + `ui-test` + `ui-build`; runs every check, then fails if any failed; benchmarks and fuzzing are not part of it, run `make benchmark` / `make fuzz` |
+| `make verify` | `mod-verify` + `tidy-check` + `go-floor-check` + `test` + `license-check` + `lint` + `lint-sh` + `lint-actions` + `spell` + `coverage` + `spec-lint` + `ui-test` + `ui-build`; runs every check, then fails if any failed; benchmarks and fuzzing are not part of it, run `make benchmark` / `make fuzz` |
 | `make fuzz` | every fuzz target (`go test -list '^Fuzz' ./...`) for `FUZZTIME` (10s) each; random, so not a gate and not in `verify` |
 
 **Before calling work done run `make verify`, plus `make test-alldbs` when a store or migration changed.**
@@ -95,8 +96,11 @@ pins of the `Makefile`, `tools/go.mod` and `webui/.nvmrc`. The one exception run
 caches `~/.cache/golangci-lint`, keyed on `make -s print-GOLANGCI_LINT_VERSION` and the `go.sum` hash. A target added
 to `verify` reaches CI without a workflow change; never add a CI-only check. CI does not run the benchmarks,
 `make package-ui` or Postgres (`make test-alldbs` stays local, known debt). `fuzz.yml` runs `make fuzz` on a
-schedule, not on PRs (see Fuzzing above). The remaining planned fixes are in `TODO.md` → "Fix the verify process";
-follow them rather than inventing another scheme.
+schedule, not on PRs (see Fuzzing above). Every workflow pins each `uses:` to a full commit SHA with its version in
+a comment, checks out with `persist-credentials: false`, and grants write permissions per job (`release.yml`), never
+for the whole workflow; `make lint-actions` (zizmor) fails when one of them slips. Take a new pin's SHA from the
+action's own tag. The remaining planned fixes are in `TODO.md` → "Fix the verify process"; follow them rather than
+inventing another scheme.
 
 ## Test layers
 

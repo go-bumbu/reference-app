@@ -14,6 +14,7 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webu
 | `make lint` | golangci-lint v2, the release binary pinned by `GOLANGCI_LINT_VERSION` and downloaded into `bin/` (`make tools`); checks formatting too |
 | `make fmt` | `golangci-lint fmt` with the same binary: rewrites the Go files with the formatters of `.golangci.yaml`; the fix for `make lint`, not part of `verify` |
 | `make lint-sh` | shellcheck, pinned by `SHELLCHECK_VERSION`, on every committed `*.sh` (the deb's `zarf/packaging/` scripts) |
+| `make lint-actions` | actionlint (pinned in `tools/go.mod`, with the pinned shellcheck for `run:` blocks) and zizmor `--offline` (pinned by `ZIZMOR_VERSION`) on `.github/workflows` |
 | `make spell` | typos, pinned by `TYPOS_VERSION`, on every file git does not ignore; exclusions and allowed words in `_typos.toml` |
 | `make spec-lint` | spectral on the OpenAPI spec |
 | `make ui-test` | `vue-tsc` + Vitest |
@@ -21,7 +22,7 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webu
 | `make mod-verify` | `go mod download` + `go mod verify`: the module cache matches `go.sum` |
 | `make tidy-check` | `go mod tidy -diff` for `go.mod` and `go -C tools mod tidy -diff` for `tools/go.mod`: fails when either is not tidy |
 | `make go-floor-check` | the `go` line of `go.mod` is not above `GO_FLOOR`, the minimum Go your consumers inherit |
-| `make verify` | mod-verify, tidy-check, go-floor-check, test, license-check, lint, lint-sh, spell, coverage, spec-lint, ui-test, ui-build |
+| `make verify` | mod-verify, tidy-check, go-floor-check, test, license-check, lint, lint-sh, lint-actions, spell, coverage, spec-lint, ui-test, ui-build |
 | `make fuzz` | every fuzz target for `FUZZTIME` (10s) each; random, so not part of `verify` |
 
 - **Coverage gate: at least 70% per package and 85% in total** across `internal/` and `libs/`, checked by
@@ -49,14 +50,15 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webu
   `zarf/allowedLicenses.json`. Review the list for your project's license. It and `go-test-coverage` are pinned in
   `tools/go.mod`, a separate module that keeps tool dependencies out of the main `go.mod`, and run through
   `go tool -modfile=tools/go.mod`.
-- **Tool pins**: the Makefile pins golangci-lint, goreleaser, shellcheck and typos as `*_VERSION` variables;
+- **Tool pins**: the Makefile pins golangci-lint, goreleaser, shellcheck, typos and zizmor as `*_VERSION` variables;
   `make tools` downloads their release binaries into `bin/` with the version in the file name, checked against the
-  release's checksums, and the targets that use them fetch them on first use. shellcheck and typos publish no checksums
-  file, so their sha256 per platform is pinned next to the version (`SHELLCHECK_SHA256_<os>_<arch>`,
-  `TYPOS_SHA256_<os>_<arch>`): update those with the version. `make print-VAR` prints a pin or path for CI. Add `/bin/`
-  to your `.gitignore`: `make tag` and goreleaser refuse a dirty tree. Go tools go in `tools/go.mod`, spectral's version
-  in `SPECTRAL_VERSION` (run through npx), and Node's in `webui/.nvmrc`, which setup-node reads through
-  `node-version-file`. The workflows hold no tool version of their own: they run `make tools` and the make targets.
+  release's checksums, and the targets that use them fetch them on first use. shellcheck, typos and zizmor publish no
+  checksums file, so their sha256 per platform is pinned next to the version (`SHELLCHECK_SHA256_<os>_<arch>`,
+  `TYPOS_SHA256_<os>_<arch>`, `ZIZMOR_SHA256_<os>_<arch>`): update those with the version. `make print-VAR` prints a pin
+  or path for CI. Add `/bin/` to your `.gitignore`: `make tag` and goreleaser refuse a dirty tree. Go tools (actionlint,
+  go-licence-detector, go-test-coverage) go in `tools/go.mod`, spectral's version in `SPECTRAL_VERSION` (run through
+  npx), and Node's in `webui/.nvmrc`, which setup-node reads through `node-version-file`. The workflows hold no tool
+  version of their own: they run `make tools` and the make targets.
 - `verify` runs every target, collects the failures and fails at the end, so one run reports all of them.
 - `make test` writes one cover profile and `make coverage` gates on it, so `verify` runs the suite once.
 - `check-git-clean` (a guard of `make tag`) fails when `git status --porcelain` prints anything, untracked files
@@ -92,17 +94,21 @@ repo when you copy it:
   reaches CI without a workflow change. `ui-build` in `verify` catches a broken production build before a tag does;
   `package-ui` stays out, since it reinstalls `node_modules` and overwrites the embedded UI.
 - `release.yml`: runs on `v*.*.*` tags only, with the goreleaser pinned in the Makefile (`make tools`, then
-  `"$(make -s print-GORELEASER)" release --clean`).
+  `"$(make -s print-GORELEASER)" release --clean`). Its jobs ask for their own write permissions (the workflow
+  grants none), and setup-go and setup-node cache nothing, so a release never restores a cache another run wrote.
 - `fuzz.yml` (daily and `workflow_dispatch`, never on PRs): `make fuzz`, 10s per fuzz target. Fuzzing is random, so
   it is no gate; the gate is the committed seed corpus in each package's `testdata/fuzz/`, which `make test` runs.
   It caches `$(go env GOCACHE)/fuzz` between runs, also after a failing run, so fuzzing resumes instead of restarting
   from the seeds, and on a failure uploads the new `testdata/fuzz` files as an artifact. A human commits that input
-  with its fix, so the workflow needs only `contents: read`. Its actions are pinned to commit SHAs.
+  with its fix, so the workflow needs only `contents: read`.
 - Every `run:` step of `ci.yml` is a make target, with the same pinned tools as a local run, and no step uses a tool
   action (such as golangci-lint-action) or an install step of its own, so CI and local cannot drift. Keep it that
   way: a tool version or a CI-only check written into a workflow drifts from the local one. The one exception runs
   nothing: it registers the problem matcher `.github/golangci-lint-matcher.json` (`echo "::add-matcher::…"`) before
   `make verify`, so the `file:line:col: message (linter)` lines of `make lint` show as inline PR annotations.
+- Every workflow pins each `uses:` to a full commit SHA with its version in a comment (take the SHA from the
+  action's own tag) and checks out with `persist-credentials: false`. `make lint-actions` enforces this with zizmor,
+  and checks the syntax and the `run:` shell with actionlint, so CI checks its own workflows through `make verify`.
 - `ci.yml` caches golangci-lint's analysis (`~/.cache/golangci-lint`) with `actions/cache`, keyed on the pin
   (`make -s print-GOLANGCI_LINT_VERSION`) and the `go.sum` hash, so a lint run rechecks only what changed.
 - When the repo grows a second component (a desktop app, a website), add its checks to `make verify`, so the one
