@@ -96,4 +96,6 @@ match, so the two rules guard every new module and lib with no change. Keep them
 add no rule for `app/`, which may share freely, or between libs, which may build on each other. The `internal/`
 rule also flags a module's external test package (`package notes_test`) importing the module itself; reference-app
 has in-package tests only. When a module grows subpackages, exclude it from the catch-all and give it its own lax
-rule that also allows its own path: see [../agents/architecture.md](../agents/architecture.md) → "Layering".
+rule that also allows its own path in two forms: `<module>/internal/<name>$` (exact: the module itself) and
+`<module>/internal/<name>/` (its subpackages only); a bare prefix would also allow `internal/<name>x`. See
+[../agents/architecture.md](../agents/architecture.md) → "Layering".

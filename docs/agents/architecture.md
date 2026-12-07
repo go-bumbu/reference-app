@@ -43,8 +43,10 @@ module test is an in-package test today. No rule covers `app/` (sharing inside i
 
 When a module grows subpackages (say `internal/jobs/cron`), the `internal` rule flags its imports of them. Exclude the
 module from the catch-all (`"!**/internal/jobs/**"` under its `files`) and give it its own `list-mode: lax` rule
-with the same two deny entries plus `allow: [<module>/internal/jobs]`: in lax mode the longer allow wins over the
-deny, so the module imports its own subpackages and still no other module.
+with the same two deny entries plus two allow entries: `<module>/internal/jobs$` (exact: the module itself, for its
+external test package `jobs_test`) and `<module>/internal/jobs/` (its subpackages only). In lax mode the longer allow
+wins over the deny, so the module imports its own subpackages and still no other module. A bare
+`<module>/internal/jobs` would not do: an entry is a prefix, so it would also let in a module named `internal/jobsx`.
 
 - **`app/` is glue, never business logic.** It instantiates shared resources (logger, db), wires modules into
   handlers, and translates requests or triggers into module calls. Sharing inside `app/` is fine: one handlers
