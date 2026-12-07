@@ -67,7 +67,7 @@ export interface Job {
 
 // A cron schedule of a job; cron is the stored Quartz form (seconds first): 6 fields,
 // or 7 with a year field (`*`, `?`, or a number, list, range or step of years from
-// 1970 to 2262).
+// 1970 to 2261).
 export interface JobSchedule {
     id: string
     cron: string

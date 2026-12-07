@@ -598,8 +598,8 @@ func TestOpenAPIResponseContract(t *testing.T) {
 					specPath: "/jobs/{jobName}/schedules", body: `{"cron":"* * * * * *"}`, wantStatus: http.StatusUnprocessableEntity,
 				},
 				{
-					name: "create schedule with a year after 2262", method: http.MethodPost, path: "/jobs/scan-notes/schedules",
-					specPath: "/jobs/{jobName}/schedules", body: `{"cron":"0 0 3 * * * 2263"}`,
+					name: "create schedule with a year after 2261", method: http.MethodPost, path: "/jobs/scan-notes/schedules",
+					specPath: "/jobs/{jobName}/schedules", body: `{"cron":"0 0 3 * * * 2262"}`,
 					wantStatus: http.StatusUnprocessableEntity,
 				},
 				{

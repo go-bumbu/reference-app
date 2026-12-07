@@ -1289,10 +1289,11 @@ components:
             first) cron expression, in the server's time zone. A 7th Quartz field,
             the year, is optional: `*`, `?`, a number, list, range or step such
             as `2030`, `2027,2029`, `2027-2030` or `2027/2`, with years from 1970
-            to 2262; a year outside them, such as `1969`, `2263` or the end of
-            `2260-2270`, is a 422 (a step with no end, such as `2027/2`, runs
-            to 2262). The server keeps times as 64-bit Unix nanoseconds, which
-            end on 2262-04-11: no cron fires correctly after that. A year that
+            to 2261; a year outside them, such as `1969`, `2262` or the end of
+            `2259-2262`, is a 422 (a step with no end, such as `2027/2`, fires
+            like a cron with no year field). The server keeps times as 64-bit
+            Unix nanoseconds, which end on 2262-04-11: 2261 is the last year
+            that fits whole, and no cron fires correctly after that. A year that
             has passed never fires: a cron whose dates have all passed is a 422
             on an enabled schedule, and stored on a disabled one. An enabled
             schedule's last date can still pass after it was saved (see

@@ -208,7 +208,7 @@ const busy = computed(() => saving.value || removingId.value !== null)
                     }}</small>
                     <small v-else id="schedule-cron-help" class="muted">
                         5 fields (min hour day month weekday) or 6 with seconds first, then an
-                        optional 7th field, the year (1970-2262); at most once a minute, in the
+                        optional 7th field, the year (1970-2261); at most once a minute, in the
                         server's time zone.
                     </small>
                 </div>

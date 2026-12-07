@@ -21,9 +21,11 @@ const MaxCronLen = 100
 // MaxCronYear is the last year the year field of a cron may name. The
 // scheduler keeps fire times as int64 Unix nanoseconds, which end on
 // 2262-04-11: a later fire time wraps around to a wrong one (2263 to 1678,
-// 3940 to 2186), though the quartz parser takes years up to 3940. Past
-// 2262-04-11 no cron fires correctly, with a year field or without one.
-const MaxCronYear = 2262
+// 3940 to 2186), though the quartz parser takes years up to 3940. 2261 is the
+// last year every fire time of which fits, so every year the field takes fires
+// correctly; 2262 would fire wrong after April 11. Past 2262-04-11 no cron
+// fires correctly, with a year field or without one.
+const MaxCronYear = 2261
 
 // neverFires is the ValidationError message of an enabled schedule whose cron
 // never fires again: every date it names has passed, as with a year field of
@@ -41,7 +43,7 @@ type Schedule struct {
 	Job string
 	// Cron is the stored Quartz form (seconds first): 6 fields, or 7 with a
 	// year field (`*`, `?`, or a number, list, range or step of years from
-	// 1970 to MaxCronYear, 2262). A year that has passed never fires. Create and Update
+	// 1970 to MaxCronYear, 2261). A year that has passed never fires. Create and Update
 	// refuse a cron whose dates have all passed on an enabled schedule, but an
 	// enabled schedule's last date can pass after it was saved: see NextRunAt.
 	Cron    string
@@ -292,8 +294,7 @@ func validateCron(expr string) (string, error) {
 // yearsFit reports whether every year a valid Quartz year field names is at
 // most MaxCronYear: each number of it, alone, in a list, or as either end of a
 // range. A step with no end (`2027/2`, `*/5`) names no last year: like `*`, it
-// runs on to MaxCronYear, as a cron with no year field does, so only its start
-// counts. The quartz parser has checked the syntax and the lower bound.
+// fires as a cron with no year field does, so only its start counts. The quartz parser has checked the syntax and the lower bound.
 func yearsFit(field string) bool {
 	for part := range strings.SplitSeq(field, ",") {
 		years, _, _ := strings.Cut(part, "/")

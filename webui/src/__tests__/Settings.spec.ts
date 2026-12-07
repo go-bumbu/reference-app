@@ -204,7 +204,7 @@ describe('Settings → Jobs', () => {
 
         const help = document.body.querySelector('#schedule-cron-help')?.textContent
         expect(help).toContain('6 with seconds first')
-        expect(help).toContain('optional 7th field, the year (1970-2262)')
+        expect(help).toContain('optional 7th field, the year (1970-2261)')
     })
 
     it('shows the server’s message for a refused cron expression', async () => {

@@ -22,7 +22,7 @@ type JobSchedule struct {
 	ID string `json:"id"`
 	// Cron is the stored Quartz form (seconds first): 6 fields, or 7 with a
 	// year field (`*`, `?`, or a number, list, range or step of years from
-	// 1970 to 2262). A year that has passed never fires. The server refuses a
+	// 1970 to 2261). A year that has passed never fires. The server refuses a
 	// cron whose dates have all passed on an enabled schedule, but an enabled
 	// schedule's last date can pass after it was saved: see NextRunAt.
 	Cron    string `json:"cron"`
