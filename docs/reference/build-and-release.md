@@ -101,11 +101,13 @@ repo when you copy it:
   It caches `$(go env GOCACHE)/fuzz` between runs, also after a failing run, so fuzzing resumes instead of restarting
   from the seeds, and on a failure uploads the new `testdata/fuzz` files as an artifact. A human commits that input
   with its fix, so the workflow needs only `contents: read`.
-- Every `run:` step of `ci.yml` is a make target, with the same pinned tools as a local run, and no step uses a tool
+- Every `run:` step of `ci.yml` that runs a check is a make target, with the same pinned tools as a local run, and no step uses a tool
   action (such as golangci-lint-action) or an install step of its own, so CI and local cannot drift. Keep it that
-  way: a tool version or a CI-only check written into a workflow drifts from the local one. The one exception runs
-  nothing: it registers the problem matcher `.github/golangci-lint-matcher.json` (`echo "::add-matcher::…"`) before
-  `make verify`, so the `file:line:col: message (linter)` lines of `make lint` show as inline PR annotations.
+  way: a tool version or a CI-only check written into a workflow drifts from the local one. Two steps run no check.
+  One reads a pin through make: it echoes `make -s print-GOLANGCI_LINT_VERSION` into `GITHUB_OUTPUT` for the
+  analysis cache key below. The other runs nothing: it registers the problem matcher
+  `.github/golangci-lint-matcher.json` (`echo "::add-matcher::…"`) before `make verify`, so the
+  `file:line:col: message (linter)` lines of `make lint` show as inline PR annotations.
 - Every workflow pins each `uses:` to a full commit SHA with its version in a comment (take the SHA from the
   action's own tag) and checks out with `persist-credentials: false`. `make lint-actions` enforces this with zizmor,
   and checks the syntax and the `run:` shell with actionlint, so CI checks its own workflows through `make verify`.
