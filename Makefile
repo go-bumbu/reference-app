@@ -426,12 +426,14 @@ check-git-clean: # check the git tree is clean: no staged, unstaged or untracked
 
 # Runs the checks one after the other, the cheap ones first, and stops at the first that fails: the version format,
 # check-branch, check-git-clean, the whole verify, then vuln, before any tag is deleted or created, so a new CVE never
-# leaves the old tag deleted. They are recipe lines, not prerequisites, which make -j could run in parallel. TAG_SHA is HEAD when make reads the Makefile, before verify starts, and the tag points at it, so a
-# commit made during a long verify is never tagged unverified. A simply expanded target-specific variable, so make -n
-# only prints the tag command, with the SHA in it. Deleting the old tag, locally and on origin, may fail because there
-# is none, so those failures are ignored; the final push may not fail silently: by then the remote tag may already be
-# deleted, so a network, auth or protected-tag failure fails make tag.
-tag: TAG_SHA := $(shell git rev-parse --verify HEAD)
+# leaves the old tag deleted. They are recipe lines, not prerequisites, which make -j could run in parallel. TAG_SHA
+# is HEAD when make reads the Makefile, before verify starts, and the tag points at it, so a commit made during a long
+# verify is never tagged unverified. A simply expanded target-specific variable, so make -n only prints the tag
+# command, with the SHA in it. Make expands it on every run, of any target, so git's error outside a repository or
+# before the first commit goes to /dev/null; the recipe fails on the empty TAG_SHA instead. Deleting the old tag,
+# locally and on origin, may fail because there is none, so those failures are ignored; the final push may not fail
+# silently: by then the remote tag may already be deleted, so a network, auth or protected-tag failure fails make tag.
+tag: TAG_SHA := $(shell git rev-parse --verify HEAD 2>/dev/null)
 tag: ## run verify and vuln on HEAD, then create and push the git tag that publishes a new release (main, clean tree)
 	@[ "${version}" ] || ( echo ">> version is not set, usage: make tag version=\"v1.2.3\" "; exit 1 )
 	@echo "$(version)" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$$' || ( echo ">> version \"$(version)\" must look like v1.2.3 (leading v): release.yml only publishes v*.*.* tags"; exit 1 )

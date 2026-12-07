@@ -93,19 +93,19 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
 ## CI vs local
 
 CI (`.github/workflows/ci.yml`, the `ci / verify` check) runs on every PR, and only on PRs (a merge to `main` is
-not re-checked; it already passed as a PR). `make tag` runs `make verify` and `make vuln` locally on the commit it
-tags, before it creates the tag ([releasing.md](releasing.md)); the pre-commit hook runs the shorter `make check`. Its one job sets up Go (`go-version-file: go.mod`) and Node
+not re-checked; it already passed as a PR). CI's one job sets up Go (`go-version-file: go.mod`) and Node
 (`node-version-file: webui/.nvmrc`), then runs `make tools`, `make ui-prepare`, `make verify` and, also after a
 failing verify, `make secrets-range BASE=HEAD^1` (HEAD is the PR's merge commit, HEAD^1 the base branch tip it
 merges into), which needs the checkout's whole history (`fetch-depth: 0`).
 `secrets-range` is the one PR check outside `verify`, since only a PR has a base to compare with; run it locally with
-`BASE=main`. Every `run:` step that runs a check is a make target, with no tool action and no install step of its own,
-so CI runs exactly the local checks with the pins of the `Makefile`, `tools/go.mod` and `webui/.nvmrc`. Two steps that
-are not make targets run no check. One reads a pin through make: it echoes `make -s print-GOLANGCI_LINT_VERSION` into
-`GITHUB_OUTPUT` for the cache key below. The other runs nothing: it registers `.github/golangci-lint-matcher.json`,
-which turns the issues `make lint` prints into inline PR annotations. CI also caches `~/.cache/golangci-lint`, keyed on
-that pin and the `go.sum` hash. A target added to `verify` reaches CI without a workflow change; never add a CI-only
-check. CI does not run the benchmarks, `make package-ui` or Postgres (`make test-alldbs` stays local, known debt).
+`BASE=main`. Locally, `make tag` runs `make verify` and `make vuln` on the commit it tags, before it creates the tag
+([releasing.md](releasing.md)), and the pre-commit hook runs the shorter `make check`. Every CI `run:` step that runs
+a check is a make target, with no tool action and no install step of its own, so CI runs exactly the local checks with
+the pins of the `Makefile`, `tools/go.mod` and `webui/.nvmrc`. Two steps that are not make targets run no check. One
+reads a pin through make: it echoes `make -s print-GOLANGCI_LINT_VERSION` into `GITHUB_OUTPUT` for the cache key
+below. The other runs nothing: it registers `.github/golangci-lint-matcher.json`, which turns the issues `make lint`
+prints into inline PR annotations. CI also caches `~/.cache/golangci-lint`, keyed on that pin and the `go.sum` hash. A
+target added to `verify` reaches CI without a workflow change; never add a CI-only check. CI does not run the benchmarks, `make package-ui` or Postgres (`make test-alldbs` stays local, known debt).
 `fuzz.yml` runs `make fuzz` on a schedule, not on PRs (see Fuzzing above). `vuln.yml` runs `make vuln` daily and on
 demand, with the Go of `go.mod` and `contents: read`; a failed run is reported by GitHub's default notification for
 scheduled runs, and opens no issue. Every workflow pins each action `uses:` to
