@@ -38,9 +38,6 @@ zarf/appData/job-logs
 data/
 !zarf/appData/session/.gitkeep
 
-# todo CLI write lock
-/.todo.json.lock
-
 # cover profile of `make test`, read by `make coverage`
 coverage.out
 # coverage report of `make cover-report`

@@ -118,7 +118,8 @@ passes, so no image has to be pinned to a digest; none are used today), on a che
 permissions that a job inherits because it sets no `permissions:` of its own. The version comment, the `false` of
 `persist-credentials`, and workflow-level write permissions that every job overrides or that the one job of a workflow
 inherits, are conventions that reviewers check. Take a new pin's SHA from the action's own tag. The remaining planned
-verify fixes are in the project's task tracker; follow them rather than inventing another scheme.
+verify fixes are in the project's task tracker (galdr, project REFAPP); follow them rather than inventing another
+scheme.
 
 ## Test layers
 

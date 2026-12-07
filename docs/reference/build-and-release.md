@@ -73,7 +73,6 @@ the renames in [README.md](README.md). Background:
 - `make test` writes one cover profile and `make coverage` gates on it, so `verify` runs the suite once.
 - `check-git-clean` (a guard of `make tag`) fails when `git status --porcelain` prints anything, untracked files
   included, and lists the dirty files.
-- The reference-app's task tracker lists the remaining verify fixes. Apply them in your copy if you can.
 
 ## CI and release process
 

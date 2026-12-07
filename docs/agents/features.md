@@ -1,7 +1,7 @@
 # Features — what exists, what is partial, what is deliberately missing
 
 Status of every capability, and where it lives. Check here before adding one: the gap may be deliberate, or
-already catalogued with a direction in the project's task tracker. Layering and decisions:
+already catalogued with a direction in the project's task tracker (galdr, project REFAPP). Layering and decisions:
 [architecture.md](architecture.md).
 
 ## Status
@@ -69,10 +69,5 @@ already catalogued with a direction in the project's task tracker. Layering and 
 | Go test linters: subtests that call `t.Parallel()` inconsistently, test helpers without `t.Helper()` | Implemented | `tparallel` and `thelper` in `.golangci.yaml`, run by `make lint` (in `verify`) — [testing.md](testing.md) → "Lint". The test bodies passed to `forEachDB` are excluded from `thelper` by one `exclusions.rules` entry, since `t.Helper()` there would report every failure at the `forEachDB` line instead of the failing check; `testifylint` is off, nothing imports testify |
 | Go docs linters: doc comments on every package and exported name, ending in a period; common misspellings | Implemented | `revive` rules `exported` and `package-comments` (whole module, `internal/` included), `godot` (default scope: doc comments only), `misspell` in `.golangci.yaml`, run by `make lint` (in `verify`) — [testing.md](testing.md) → "Lint" |
 | Coverage gate: per package and total, with exclusions | Implemented | `make coverage`: `go-test-coverage` (`tools/go.mod`) with `.testcoverage.yml` — 70% per package, 85% total over `internal/` and `libs/`, `app/` and `main.go` excluded — [testing.md](testing.md) |
-| docker compose setup | Not implemented | planned in the project's task tracker |
+| docker compose setup | Not implemented | planned in the project's task tracker (galdr, project REFAPP) |
 | Layer rules enforced in lint | Implemented | two `depguard` rules in `.golangci.yaml` (`internal/` and `libs/` never import `app/` or `internal/`), run by `make lint` (in `verify`); `.go-deps-view.config` visualizes the tiers — [architecture.md](architecture.md) → "Layering" |
-
-## Not implemented (catalogued in the task tracker)
-
-The project's task tracker holds the planned work and the chosen direction for each item. Implement from there; do
-not redesign them.
