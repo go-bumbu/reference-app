@@ -50,5 +50,5 @@ The license text ships in every release archive, in the deb (`/usr/share/doc/ref
 
 ## Try it locally
 
-    make build                                               # current OS/arch into dist/, UI included
-    make package-ui && goreleaser release --snapshot --clean # the whole release, nothing published
+    make build      # current OS/arch into dist/, UI included, with the pinned goreleaser of bin/
+    make tools package-ui && "$(make -s print-GORELEASER)" release --snapshot --clean  # the whole release, nothing published

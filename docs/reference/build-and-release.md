@@ -10,7 +10,7 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `.gol
 | Target | Runs |
 |---|---|
 | `make test` / `make test-alldbs` | Go tests with `-race` (needs cgo) and `-shuffle` on a fixed seed (`TEST_SHUFFLE`, `on` for a random order); the second adds Postgres through testdbs (needs docker) |
-| `make lint` | golangci-lint v2 (pin the same version locally and in CI) |
+| `make lint` | golangci-lint v2, the release binary pinned by `GOLANGCI_LINT_VERSION` and downloaded into `bin/` (`make tools`) |
 | `make spec-lint` | spectral on the OpenAPI spec |
 | `make ui-test` | `vue-tsc` + Vitest |
 | `make mod-verify` | `go mod download` + `go mod verify`: the module cache matches `go.sum` |
@@ -27,6 +27,10 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `.gol
   `zarf/allowedLicenses.json`. Review the list for your project's license. It is pinned in `tools/go.mod`, a
   separate module that keeps tool dependencies out of the main `go.mod`, and runs through
   `go tool -modfile=tools/go.mod`.
+- **Tool pins**: the Makefile pins golangci-lint and goreleaser as `*_VERSION` variables; `make tools` downloads
+  their release binaries into `bin/` with the version in the file name, checked against the release's checksums, and
+  `lint` and `build` fetch them on first use. `make print-VAR` prints a pin or path for CI. Add `/bin/` to your
+  `.gitignore`: `make tag` and goreleaser refuse a dirty tree.
 - `verify` runs every target, collects the failures and fails at the end, so one run reports all of them.
 - `make test` writes one cover profile and `make coverage` gates on it, so `verify` runs the suite once.
 - `check-git-clean` (a guard of `make tag`) fails when `git status --porcelain` prints anything, untracked files
@@ -146,5 +150,5 @@ The license ships in every archive, in the deb (`/usr/share/doc/<app>/LICENSE`) 
 
 ## Local release dry run
 
-`make build` builds the current platform into `dist/`. To run the whole release without publishing:
-`make package-ui && goreleaser release --snapshot --clean`.
+`make build` builds the current platform into `dist/` with the pinned goreleaser. To run the whole release without
+publishing: `make tools package-ui && "$(make -s print-GORELEASER)" release --snapshot --clean`.

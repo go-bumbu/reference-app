@@ -1,6 +1,35 @@
 COMMIT_SHA_SHORT ?= $(shell git rev-parse --short=12 HEAD)
 PWD_DIR := ${CURDIR}
 
+#==========================================================================================
+#  Tool versions: the one place local make and CI read them from (CI through `make print-VAR`)
+#==========================================================================================
+# Release binaries: `make tools` (or the first target that needs one) downloads them into TOOLS_BIN, the version in the
+# file name, and checks them against the release's checksums. Bump a version here and the next run fetches it.
+GOLANGCI_LINT_VERSION := v2.13.2
+GORELEASER_VERSION := v2.20.5
+# spectral runs through npx, which fetches this exact version.
+SPECTRAL_VERSION := 6.15.0
+
+# Go tools pinned in tools/go.mod, a separate module so the main go.mod gets no tool dependencies. -modfile reads the
+# tool versions from tools/go.mod but keeps the repo root as the working directory, so relative paths still work.
+# Change the tools with `go -C tools get -tool <module>@<version>` and `go -C tools mod tidy`, never with -modfile from
+# the root: with -modfile the module root stays the repo root, so tidy and get would act on the main module's packages.
+GO_TOOL := go tool -modfile=tools/go.mod
+
+# Where and for which platform `make tools` downloads. Override TOOLS_OS and TOOLS_ARCH together with another TOOLS_BIN
+# to fetch for another platform (TOOLS_OS=darwin TOOLS_ARCH=arm64 TOOLS_BIN=/tmp/darwin-tools make tools).
+TOOLS_BIN ?= $(CURDIR)/bin
+TOOLS_OS ?= $(shell uname -s | tr '[:upper:]' '[:lower:]')
+TOOLS_ARCH ?= $(shell uname -m | sed -e 's/^x86_64$$/amd64/' -e 's/^aarch64$$/arm64/')
+SHA256 ?= $(shell command -v sha256sum >/dev/null 2>&1 && echo sha256sum || echo 'shasum -a 256')
+
+GOLANGCI_LINT := $(TOOLS_BIN)/golangci-lint-$(GOLANGCI_LINT_VERSION)
+GORELEASER := $(TOOLS_BIN)/goreleaser-$(GORELEASER_VERSION)
+# goreleaser names its archives goreleaser_<Os>_<arch> with Darwin/Linux and x86_64.
+GORELEASER_OS = $(patsubst darwin,Darwin,$(patsubst linux,Linux,$(TOOLS_OS)))
+GORELEASER_ARCH = $(patsubst amd64,x86_64,$(TOOLS_ARCH))
+
 default: help
 
 #==========================================================================================
@@ -21,9 +50,9 @@ test: ## run fast go tests with -race and -shuffle, writing the cover profile th
 test-alldbs: ## run go tests on every database, Postgres included (needs docker)
 	@TESTDBS_ALL=1 go test ./... $(GO_TEST_FLAGS) -covermode=atomic -cover
 
-lint: ## run go linter
-	# depends on https://github.com/golangci/golangci-lint
-	@golangci-lint run
+# golangci-lint (https://github.com/golangci/golangci-lint) is the pinned release binary of bin/, fetched on first use.
+lint: $(GOLANGCI_LINT) ## run go linter
+	@$(GOLANGCI_LINT) run
 
 benchmark: ## run go benchmarks
 	@go test -run=^$$ -bench=. ./...
@@ -52,13 +81,7 @@ fuzz: ## run every fuzz target for FUZZTIME each (random, not part of verify)
 	echo "✅ fuzz passed"
 
 spec-lint: ## lint the OpenAPI spec against .spectral.yaml (needs node/npx)
-	@npx -y @stoplight/spectral-cli@6.15.0 lint docs/openapi/api-v0.yaml --ruleset .spectral.yaml --fail-severity=warn
-
-# Go tools pinned in tools/go.mod, a separate module so the main go.mod gets no tool dependencies. -modfile reads the
-# tool versions from tools/go.mod but keeps the repo root as the working directory, so relative paths still work.
-# Change the tools with `go -C tools get -tool <module>@<version>` and `go -C tools mod tidy`, never with -modfile from
-# the root: with -modfile the module root stays the repo root, so tidy and get would act on the main module's packages.
-GO_TOOL := go tool -modfile=tools/go.mod
+	@npx -y @stoplight/spectral-cli@$(SPECTRAL_VERSION) lint docs/openapi/api-v0.yaml --ruleset .spectral.yaml --fail-severity=warn
 
 # go-licence-detector (https://github.com/elastic/go-licence-detector) is pinned in tools/go.mod.
 license-check: ## check for invalid licenses
@@ -171,8 +194,53 @@ package-ui: ## build the web UI and copy it into app/spa/files/ui for embedding
 ##@ Building
 #==========================================================================================
 
-build: package-ui ## use goreleaser to build to current OS/Arch, web UI included
-	@goreleaser build --auto-snapshot --clean --single-target
+build: package-ui $(GORELEASER) ## use goreleaser to build to current OS/Arch, web UI included
+	@$(GORELEASER) build --auto-snapshot --clean --single-target
+
+#==========================================================================================
+##@ Tools
+#==========================================================================================
+# fetch-release: download a release archive and its checksums file, check the archive's sha256, and install one binary
+# from it. Arguments: 1 release download URL, 2 archive name, 3 checksums file name ("<sha256>  <file>" lines), 4 path of
+# the binary in the archive, 5 target file. tar -xf detects the compression (.tar.gz, .tar.xz). The binary is copied
+# next to the target and renamed onto it, so an interrupted run never leaves a half-written tool behind. The checksums
+# come from the same release as the archive: they catch a corrupt download, not a compromised release.
+define fetch-release
+@case "$(TOOLS_OS)/$(TOOLS_ARCH)" in \
+	linux/amd64|linux/arm64|darwin/amd64|darwin/arm64) ;; \
+	*) echo "❌ no pinned $(notdir $(5)) for $(TOOLS_OS)/$(TOOLS_ARCH): only linux and darwin on amd64 and arm64"; exit 1 ;; \
+esac; \
+tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \
+echo "downloading $(1)/$(2)" && \
+curl -fsSL --retry 3 -o "$$tmp/$(2)" "$(1)/$(2)" && \
+curl -fsSL --retry 3 -o "$$tmp/checksums" "$(1)/$(3)" && \
+want=$$(awk -v f="$(2)" '$$2 == f || $$2 == "*" f { print $$1 }' "$$tmp/checksums") && \
+got=$$($(SHA256) "$$tmp/$(2)" | awk '{ print $$1 }') && \
+if [ -z "$$want" ] || [ "$$want" != "$$got" ]; then \
+	echo "❌ checksum mismatch for $(2): want '$$want', got '$$got'"; \
+	exit 1; \
+fi && \
+tar -xf "$$tmp/$(2)" -C "$$tmp" "$(4)" && \
+chmod +x "$$tmp/$(4)" && \
+mkdir -p "$(dir $(5))" && \
+cp "$$tmp/$(4)" "$(5).partial" && \
+mv -f "$(5).partial" "$(5)" && \
+echo "✅ $(5)"
+endef
+
+$(GOLANGCI_LINT):
+	$(call fetch-release,https://github.com/golangci/golangci-lint/releases/download/$(GOLANGCI_LINT_VERSION),golangci-lint-$(GOLANGCI_LINT_VERSION:v%=%)-$(TOOLS_OS)-$(TOOLS_ARCH).tar.gz,golangci-lint-$(GOLANGCI_LINT_VERSION:v%=%)-checksums.txt,golangci-lint-$(GOLANGCI_LINT_VERSION:v%=%)-$(TOOLS_OS)-$(TOOLS_ARCH)/golangci-lint,$@)
+
+$(GORELEASER):
+	$(call fetch-release,https://github.com/goreleaser/goreleaser/releases/download/$(GORELEASER_VERSION),goreleaser_$(GORELEASER_OS)_$(GORELEASER_ARCH).tar.gz,checksums.txt,goreleaser,$@)
+
+.PHONY: tools
+tools: $(GOLANGCI_LINT) $(GORELEASER) ## download the pinned tools into bin/ (and the Go tools of tools/go.mod)
+	@go -C tools mod download
+
+# Print a make variable, so CI reads the pins and tool paths from here: `make -s print-GORELEASER_VERSION`.
+print-%:
+	@printf '%s\n' '$($*)'
 
 #==========================================================================================
 ##@ Release

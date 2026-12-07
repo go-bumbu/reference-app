@@ -17,6 +17,9 @@
 # build output
 dist/
 
+# pinned tool binaries of `make tools`; ignored because make tag and goreleaser refuse a dirty tree
+/bin/
+
 # SPA: built by `make package-ui`, embedded by app/spa
 app/spa/files/ui/*
 !app/spa/files/ui/.gitkeep

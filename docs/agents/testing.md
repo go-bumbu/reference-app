@@ -10,7 +10,7 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
 | `make test` | `go test ./... -race -shuffle=$(TEST_SHUFFLE)` — the fast suite, SQLite only; writes the cover profile `coverage.out` |
 | `make test-alldbs` | `go test ./... -race -shuffle=$(TEST_SHUFFLE) -cover` with `TESTDBS_ALL=1`: module tests on Postgres too (needs docker) |
 | `make coverage` | the coverage gate on `coverage.out`; runs no tests, so run `make test` first |
-| `make lint` | `golangci-lint run` (v2; CI pins v2.13.2) |
+| `make lint` | `golangci-lint run` with the pinned release binary `bin/golangci-lint-$(GOLANGCI_LINT_VERSION)`, downloaded and checksum-checked on first use (`make tools`); none needed on `PATH` |
 | `make spec-lint` | spectral on `docs/openapi/api-v0.yaml` with `.spectral.yaml`, failing on warnings |
 | `make ui-test` | `vue-tsc --noEmit` + `vitest run` in `webui/` |
 | `make mod-verify` | `go mod download` + `go mod verify`: fails when a downloaded module does not match `go.sum` (download first, since `go mod verify` skips modules not in the cache) |

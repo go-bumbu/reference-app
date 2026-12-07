@@ -12,9 +12,10 @@ how to build another app from this one.
 
 - Go 1.26 (from `go.mod`)
 - Node 22 and npm, for the web UI and the spec lint
-- [golangci-lint](https://github.com/golangci/golangci-lint) v2 (CI pins v2.13.2)
-- [goreleaser](https://goreleaser.com), for `make build`
+- curl, tar, and sha256sum or shasum, for `make tools`
 - docker, only for `make test-alldbs`
+
+golangci-lint, goreleaser and go-licence-detector need no install: make fetches the pinned versions (see Tools).
 
 ## Common tasks
 
@@ -22,7 +23,8 @@ how to build another app from this one.
 make help           # list all targets
 make test           # fast Go tests
 make test-alldbs    # Go tests on every database, Postgres included (needs docker)
-make lint           # golangci-lint
+make lint           # golangci-lint (the pinned binary of bin/)
+make tools          # download the pinned tools into bin/
 make spec-lint      # lint the OpenAPI spec with spectral
 make ui-test        # web UI type check and unit tests
 make verify         # the full check: tests, license check, lint, coverage gate, spec lint, UI tests
@@ -32,6 +34,21 @@ Run `make verify` before opening a PR. It runs every check and fails at the end 
 reports all of them. CI runs the `go` and `webui` workflows on every PR, and only on PRs. They run tests,
 coverage, lint, the license check, the spec lint and the UI tests, but not Postgres. See
 [docs/agents/testing.md](docs/agents/testing.md).
+
+## Tools
+
+Tool versions are pinned in one place, shared by local make and CI:
+
+- **Release binaries** (golangci-lint, goreleaser): `GOLANGCI_LINT_VERSION` and `GORELEASER_VERSION` at the top of
+  the `Makefile`. `make tools` downloads them into the gitignored `bin/`, the version in the file name, and checks
+  them against the release's checksums; `make lint` and `make build` fetch them on first use. To bump one, change the
+  variable; the next run downloads the new version.
+- **Go tools** (go-licence-detector): `tools/go.mod`, a separate module, run through `go tool -modfile=tools/go.mod`.
+  Bump with `go -C tools get -tool <module>@<version>` and `go -C tools mod tidy`. Never run
+  `go mod tidy -modfile=tools/go.mod` (or `go get -modfile=...`) from the root: it acts on the main module.
+- **spectral**: `SPECTRAL_VERSION` in the `Makefile`, run through npx.
+
+`make print-VAR` prints any of these, for example `make -s print-GORELEASER` prints the path of the pinned goreleaser.
 
 ## Run locally
 
@@ -63,7 +80,8 @@ make build          # build the web UI, then the binary for the current OS/arch 
 make clean          # remove dist/ and the local database of `make run`
 ```
 
-Try the whole release locally without publishing: `make package-ui && goreleaser release --snapshot --clean`.
+Try the whole release locally without publishing:
+`make tools package-ui && "$(make -s print-GORELEASER)" release --snapshot --clean`.
 
 ## Release
 
