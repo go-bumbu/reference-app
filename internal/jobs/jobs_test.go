@@ -944,15 +944,22 @@ func TestValidateCronDatesExist(t *testing.T) {
 }
 
 // The quartz parser refuses a number out of its field's range alone, but takes
-// it in a list and fires it on a date of another month: month 0 in the
-// December before, day 0 on the last day of the month before. validateCron
-// refuses one in a list of the day-of-month, month and year fields, low or
-// high, with or without numbers in range beside it.
+// it in a list and fires it at another time: month 0 in the December before,
+// day 0 on the last day of the month before, minute 60 at minute 0 of the next
+// hour, hour 25 at 1:00 of the next day, day of the week 8 on Sunday, and day
+// of the week 0 once on a Saturday, then never again. validateCron refuses one
+// in a list of any field, low or high, with or without numbers in range beside
+// it.
 func TestValidateCronListOutOfRange(t *testing.T) {
 	t.Parallel()
 	for _, cron := range []string{
+		// the seconds field takes one number only, so it has no list
+		"0,60 0 0 * * ?",
+		"0 0,60 0 * * ?", "0 60,61 0 * * ?", "0,60 0 * * *",
+		"0 0 0,24 * * ?", "0 0 24,25 * * ?", "0 0,24 * * *",
 		"0 0 0 1 0,0 ?", "0 0 * 0,0 0", "0 0 0 1 0,1 ?", "0 0 0 L 0,1 ?", "0 0 0 1 1,13 ?", "0 0 0 1 JAN,13 ?",
 		"0 0 0 0,0 * ?", "0 0 0 0,1 * ?", "0 0 0 1,32 * ?", "0 0 0 32,33 * ?",
+		"0 0 0 ? * 0,1", "0 0 0 ? * 1,8", "0 0 0 ? * SUN,8", "0 0 0 ? * 8,9", "0 0 * * 8,9",
 		"0 0 3 * * ? 1969,2030", "0 0 3 * * ? 2030,2262", "0 0 0 29 2 ? 1904,2027",
 	} {
 		var verr *ValidationError
@@ -960,7 +967,10 @@ func TestValidateCronListOutOfRange(t *testing.T) {
 			t.Errorf("%q: got %v, want a ValidationError on cron", cron, err)
 		}
 	}
-	for _, cron := range []string{"0 0 0 1,31 1,12 ?", "0 0 0 1 JAN,DEC ?", "0 0 3 * * ? 1970,2261"} {
+	for _, cron := range []string{
+		"0 0,59 0,23 * * ?", "0 0 0 1,31 1,12 ?", "0 0 0 1 JAN,DEC ?", "0 0 3 * * ? 1970,2261",
+		"0 0 0 ? * 1,7", "0 0 0 ? * SUN,SAT", "0 0 0 ? * 6L", "0 0 0 ? * 6#3", "0 0 * * 0,7",
+	} {
 		if _, err := validateCron(cron); err != nil {
 			t.Errorf("%q: got %v, want it valid", cron, err)
 		}

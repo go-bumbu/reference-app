@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -290,7 +289,7 @@ func (s *Service) ownedSchedule(ctx context.Context, a Actor, job, id string) (s
 // validateCron checks a cron expression and returns its stored Quartz form: 6
 // fields, or 7 when it has the optional year field. The year field takes years
 // from 1970 to MaxCronYear: the quartz parser rejects one before 1970, such as
-// 1969, and yearsFit one after MaxCronYear; past years in that range are kept
+// 1969, and fieldsInRange one after MaxCronYear; past years in that range are kept
 // (a year that has passed never fires). Besides being valid, it must fire at
 // most once a minute: the seconds field is one number. A tenant cannot keep
 // the shared workers busy every second.
@@ -303,9 +302,9 @@ func (s *Service) ownedSchedule(ctx context.Context, a Actor, job, id string) (s
 // fire on 1 March of a year that is not a leap year, and `0 0 0 31 4,5 ?` on
 // 1 May. Refusing those would refuse crons that also fire correctly.
 //
-// A number out of its field's range is refused in a list too (see
+// A number out of its field's range is refused in a list of any field too (see
 // fieldsInRange): the quartz parser takes month 0 in `0,1` and fires it in
-// December.
+// December, minute 60 in `0,60` at minute 0 of the next hour.
 func validateCron(expr string) (string, error) {
 	expr = strings.TrimSpace(expr)
 	switch {
@@ -329,9 +328,6 @@ func validateCron(expr string) (string, error) {
 		return "", &ValidationError{Field: "cron", Msg: "may fire at most once a minute: the seconds field must be one number"}
 	}
 	fields := strings.Fields(cron)
-	if len(fields) == 7 && !yearsFit(fields[6]) {
-		return "", &ValidationError{Field: "cron", Msg: fmt.Sprintf("the year field must name years up to %d only", MaxCronYear)}
-	}
 	if msg := fieldsInRange(fields); msg != "" {
 		return "", &ValidationError{Field: "cron", Msg: msg}
 	}
@@ -339,24 +335,6 @@ func validateCron(expr string) (string, error) {
 		return "", &ValidationError{Field: "cron", Msg: msg}
 	}
 	return cron, nil
-}
-
-// yearsFit reports whether every year a valid Quartz year field names is at
-// most MaxCronYear: each number of it, alone, in a list, or as either end of a
-// range. A step with no end (`2027/2`, `*/5`) names no last year: like `*`, it
-// fires as a cron with no year field does, so only its start counts. The
-// quartz parser has checked the syntax and the lower bound.
-func yearsFit(field string) bool {
-	for part := range strings.SplitSeq(field, ",") {
-		years, _, _ := strings.Cut(part, "/")
-		from, to, _ := strings.Cut(years, "-")
-		for _, y := range []string{from, to} {
-			if n, err := strconv.Atoi(y); err == nil && n > MaxCronYear {
-				return false
-			}
-		}
-	}
-	return true
 }
 
 // toSchedule maps a tempo schedule onto a Schedule. Its times are truncated to
