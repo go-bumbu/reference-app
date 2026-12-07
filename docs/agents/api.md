@@ -130,5 +130,5 @@ and `ErrQueueFull` with `errors.Is`. `RunJob` reports a `200` (a run already in 
 
 ## Versioning
 
-`v0` makes no stability promise. A breaking `v1` is a new spec file, a new `attachApiV1` with its own mount prefix
+`v0` makes no stability promise. A breaking `v1` is a new spec file, a new `attachAPIV1` with its own mount prefix
 and its own contract tests (and its own key-only mount); `isAPIPath` must then cover every prefix.
