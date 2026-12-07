@@ -68,4 +68,5 @@ already catalogued with a direction in `TODO.md`. Layering and decisions: [archi
 
 ## Not implemented (catalogued in TODO.md)
 
-`TODO.md` → "Verify and code quality" holds the chosen direction for: `govulncheck`, extra linters, and workflow / secret checks. Implement from there; do not redesign them.
+`TODO.md` → "Verify and code quality" holds the chosen direction for: `govulncheck`, extra linters, and
+workflow / secret checks. Implement from there; do not redesign them.
