@@ -7,7 +7,8 @@ func init() {
 	}
 }
 
-// The build information; .goreleaser.yaml sets each with -ldflags -X, a plain go build keeps the defaults.
+// The build information; .goreleaser.yaml and .goreleaser-darwin.yaml set each with -ldflags -X, a plain go build
+// keeps the defaults.
 var (
 	// Version is the release version.
 	Version = "dev-build"
