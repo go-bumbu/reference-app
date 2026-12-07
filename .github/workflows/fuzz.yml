@@ -1,8 +1,9 @@
 # Time-boxed fuzzing: `make fuzz` runs every fuzz target for 10s. Fuzzing is
 # random, so this is no PR gate and does not run on PRs; the gate is the
 # committed corpus in each package's testdata/fuzz/, which `make test` runs.
-# The corpus fuzzing generates is cached between runs, so each run starts
-# where the last one stopped instead of re-exploring shallow inputs.
+# The corpus fuzzing generates is cached between runs, also after a failing
+# run, so each run starts where the last one stopped instead of re-exploring
+# shallow inputs.
 # A failing input is uploaded as an artifact: commit it to its package's
 # testdata/fuzz/ together with the fix.
 name: fuzz
@@ -39,8 +40,8 @@ jobs:
         run: echo "dir=$(go env GOCACHE)/fuzz" >> "$GITHUB_OUTPUT"
 
       # A new key every run saves the grown corpus; the prefix restores the latest one.
-      - name: Cache the generated corpus
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      - name: Restore the generated corpus
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.corpus.outputs.dir }}
           key: fuzz-${{ github.run_id }}
@@ -48,6 +49,15 @@ jobs:
 
       - name: Fuzz
         run: make fuzz FUZZTIME=10s
+
+      # Also after a failing run: Go writes a failing input to testdata/fuzz,
+      # not to this directory, so the saved corpus does not hold it.
+      - name: Save the generated corpus
+        if: ${{ !cancelled() }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.corpus.outputs.dir }}
+          key: fuzz-${{ github.run_id }}
 
       # Only the inputs this run wrote (untracked files), not the committed
       # corpus. Paths are kept, so the artifact unpacks onto the repo root.

@@ -78,11 +78,11 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
   normalized cron validates again to itself). The deterministic gate is their seed corpus: the `f.Add` seeds plus the
   committed files in the package's `testdata/fuzz/<FuzzX>/`, which plain `go test` (so `make test`) runs as test
   cases. `make fuzz` explores beyond the seeds and is random, so it runs in `.github/workflows/fuzz.yml` (daily and
-  on demand), never on PRs. That workflow caches the corpus it generates (`$(go env GOCACHE)/fuzz`) between runs, and
-  on a failure uploads the new `testdata/fuzz` files as the `fuzz-failing-inputs` artifact. Commit such an input
-  to its package's `testdata/fuzz/<FuzzX>/` together with the fix, so it stays part of the gate. Locally,
-  `go test -fuzz` writes a failing input there itself. Table tests are enough for small helpers; add a fuzz target
-  when a function parses input a client controls.
+  on demand), never on PRs. That workflow caches the corpus it generates (`$(go env GOCACHE)/fuzz`) between runs,
+  also after a failing run, and on a failure uploads the new `testdata/fuzz` files as the `fuzz-failing-inputs`
+  artifact. Commit such an input to its package's `testdata/fuzz/<FuzzX>/` together with the fix, so it stays part of
+  the gate. Locally, `go test -fuzz` writes a failing input there itself. Table tests are enough for small helpers;
+  add a fuzz target when a function parses input a client controls.
 
 ## CI vs local
 

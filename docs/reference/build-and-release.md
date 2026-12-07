@@ -95,9 +95,9 @@ repo when you copy it:
   `"$(make -s print-GORELEASER)" release --clean`).
 - `fuzz.yml` (daily and `workflow_dispatch`, never on PRs): `make fuzz`, 10s per fuzz target. Fuzzing is random, so
   it is no gate; the gate is the committed seed corpus in each package's `testdata/fuzz/`, which `make test` runs.
-  It caches `$(go env GOCACHE)/fuzz` between runs so fuzzing resumes instead of restarting from the seeds, and on a
-  failure uploads the new `testdata/fuzz` files as an artifact. A human commits that input with its fix, so the
-  workflow needs only `contents: read`. Its actions are pinned to commit SHAs.
+  It caches `$(go env GOCACHE)/fuzz` between runs, also after a failing run, so fuzzing resumes instead of restarting
+  from the seeds, and on a failure uploads the new `testdata/fuzz` files as an artifact. A human commits that input
+  with its fix, so the workflow needs only `contents: read`. Its actions are pinned to commit SHAs.
 - Every `run:` step of `ci.yml` is a make target, with the same pinned tools as a local run, and no step uses a tool
   action (such as golangci-lint-action) or an install step of its own, so CI and local cannot drift. Keep it that
   way: a tool version or a CI-only check written into a workflow drifts from the local one.
