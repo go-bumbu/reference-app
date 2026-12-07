@@ -23,10 +23,13 @@ jobs:
         with:
           persist-credentials: false
 
+      # No module and build cache: this nightly job is no gate, so its speed
+      # does not matter. The corpus, which lives in GOCACHE, has its own below.
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          cache: false
 
       - name: Locate the generated corpus
         id: corpus
