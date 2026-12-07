@@ -29,7 +29,7 @@ make lint-sh        # shellcheck on the committed shell scripts (the pinned bina
 make lint-actions   # actionlint and zizmor on the GitHub workflows of .github/workflows
 make spell          # typos on docs and code (allowed words in _typos.toml)
 make secrets        # gitleaks on the working tree, untracked files included (config in .gitleaks.toml)
-make secrets-range BASE=main  # gitleaks on the commits BASE..HEAD, as CI does with the PR base
+make secrets-range BASE=main  # gitleaks on the commits BASE..HEAD, as CI does with BASE=HEAD^1 on the PR merge commit
 make tools          # download the pinned tools into bin/
 make spec-lint      # lint the OpenAPI spec with spectral
 make ui-test        # web UI type check and unit tests
@@ -42,8 +42,8 @@ Run `make check` while you work: it runs `tidy-check`, `lint` and `make test`, t
 `make hooks` installs a git pre-commit hook that runs it on every commit (see Git hooks below).
 Run `make verify` before opening a PR. It runs every check and fails at the end if any failed, so one run
 reports all of them. CI runs the same `make verify` on every PR, and only on PRs (the `ci` workflow: `make tools`,
-`make ui-prepare`, `make verify`, then `make secrets-range` with the PR base, so a secret added and removed again
-inside the branch fails too), so it runs exactly the local checks; it does not run Postgres. See
+`make ui-prepare`, `make verify`, then `make secrets-range BASE=HEAD^1`, the commits of the PR's merge commit that the
+base branch does not have, so a secret added and removed again inside the branch fails too), so it runs exactly the local checks; it does not run Postgres. See
 [docs/agents/testing.md](docs/agents/testing.md).
 
 ## Git hooks

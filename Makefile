@@ -133,14 +133,18 @@ secrets: ## scan the working tree, untracked files included, for committed secre
 	@$(GO_TOOL) gitleaks dir . --config=.gitleaks.toml --no-banner --redact --verbose
 	@echo "✅ gitleaks found no secrets in the working tree"
 
-# The commits BASE..HEAD, which CI runs on a pull request with BASE=<base sha>, so a secret added and removed again
-# inside the branch fails too: `make secrets` no longer sees it in the working tree. It needs the history of the range
-# (CI checks out with fetch-depth: 0): a BASE that is not a local commit fails instead of scanning nothing.
+# The commits BASE..HEAD, so a secret added and removed again inside a branch fails too: `make secrets` no longer sees
+# it in the working tree. CI runs it with BASE=HEAD^1: on a pull request it checks out the PR's merge commit, whose
+# first parent is the tip of the branch the PR merges into, so the range is the PR's own commits plus that merge
+# commit, never a commit of the base branch. It needs the history of the range (CI checks out with fetch-depth: 0): a
+# BASE that is not a local commit fails instead of scanning nothing.
+# --remerge-diff (git 2.36+) shows a merge commit as its change against git's own automatic merge, so a secret added
+# while resolving a conflict is scanned too; a clean merge shows nothing.
 .PHONY: secrets-range
-secrets-range: ## scan the commits BASE..HEAD for secrets with gitleaks (BASE=<commit>; CI: the PR base)
+secrets-range: ## scan the commits BASE..HEAD for secrets with gitleaks (BASE=<commit>; CI: HEAD^1 of the PR merge commit)
 	@if [ -z "$(BASE)" ]; then echo "❌ BASE is not set: make secrets-range BASE=<commit>"; exit 1; fi
 	@git rev-parse --quiet --verify "$(BASE)^{commit}" >/dev/null || { echo "❌ BASE $(BASE) is not a local commit"; exit 1; }
-	@$(GO_TOOL) gitleaks git . --config=.gitleaks.toml --no-banner --redact --verbose --log-opts="$(BASE)..HEAD"
+	@$(GO_TOOL) gitleaks git . --config=.gitleaks.toml --no-banner --redact --verbose --log-opts="--remerge-diff $(BASE)..HEAD"
 	@echo "✅ gitleaks found no secrets in the commits $(BASE)..HEAD"
 
 benchmark: ## run go benchmarks

@@ -69,9 +69,9 @@ jobs:
         run: make verify
 
       # make verify scans the working tree; this scans each commit of the PR, so a secret added and removed again
-      # inside the branch fails too. Also after a failing verify, so one run reports both.
+      # inside the branch fails too. HEAD is the PR's merge commit, and HEAD^1 its first parent, the tip of the branch
+      # the PR merges into: the range holds the PR's commits and the merge commit, no commit of the base branch. Also
+      # after a failing verify, so one run reports both.
       - name: Scan the PR commits for secrets
         if: ${{ !cancelled() }}
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-        run: make secrets-range BASE="$BASE_SHA"
+        run: make secrets-range BASE=HEAD^1

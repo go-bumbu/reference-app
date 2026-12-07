@@ -17,7 +17,7 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webu
 | `make lint-actions` | actionlint (pinned in `tools/go.mod`, with the pinned shellcheck for `run:` blocks) and zizmor `--offline` (pinned by `ZIZMOR_VERSION`) on `.github/workflows` |
 | `make spell` | typos, pinned by `TYPOS_VERSION`, on every file git does not ignore; exclusions and allowed words in `_typos.toml` |
 | `make secrets` | gitleaks (pinned in `tools/go.mod`) on the working tree, untracked files included (`gitleaks dir .`); `.gitleaks.toml` extends the default rules and allowlists only the gitignored build, dependency and local data paths |
-| `make secrets-range` | gitleaks on the commits `BASE..HEAD` (`BASE=<commit>`): CI runs it with the PR base, so a secret added and removed again inside a branch fails; not part of `verify`, which has no base |
+| `make secrets-range` | gitleaks on the commits `BASE..HEAD` (`BASE=<commit>`), merge commits through `--remerge-diff`: CI runs it with `BASE=HEAD^1` on the PR's merge commit, so a secret added and removed again inside a branch fails; not part of `verify`, which has no base |
 | `make spec-lint` | spectral on the OpenAPI spec |
 | `make ui-test` | `vue-tsc` + Vitest |
 | `make ui-build` | `npm run build` into the gitignored `webui/dist`, after `make ui-prepare`; catches a broken production build without touching the embedded UI |
@@ -102,9 +102,11 @@ stands in for a green `main` while nothing reaches `main` without a PR, so set t
   every check and reports every failure, so one job loses nothing to a job per check, and a target added to `verify`
   reaches CI without a workflow change. `ui-build` in `verify` catches a broken production build before a tag does;
   `package-ui` stays out, since it reinstalls `node_modules` and overwrites the embedded UI. Last, also after a
-  failing `verify`, it runs `make secrets-range BASE=<PR base sha>` (the sha passed through `env:`, not written into
-  the shell): `make secrets` in `verify` sees only the working tree, so this catches a secret added and removed again
-  inside the branch. The checkout fetches the whole history (`fetch-depth: 0`) for it.
+  failing `verify`, it runs `make secrets-range BASE=HEAD^1`: the checkout is the PR's merge commit, whose first parent
+  is the tip of the branch the PR merges into, so the range is the PR's commits plus the merge commit, never a commit
+  of the base branch (a `base.sha` range would also take in base commits pushed since, and a force-pushed base can
+  leave `base.sha` on no ref). `make secrets` in `verify` sees only the working tree, so this catches a secret added
+  and removed again inside the branch. The checkout fetches the whole history (`fetch-depth: 0`) for it.
 - `release.yml`: runs on `v*.*.*` tags only, with the goreleaser pinned in the Makefile (`make tools`, then
   `"$(make -s print-GORELEASER)" release --clean`). Its jobs ask for their own write permissions (the workflow
   grants none), and setup-go and setup-node cache nothing, so a release never restores a cache another run wrote.
