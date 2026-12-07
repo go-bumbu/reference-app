@@ -13,7 +13,8 @@ How a new app checks its quality and ships. Copy the `Makefile`, `.golangci.yaml
 | `make lint` | golangci-lint v2 (pin the same version locally and in CI) |
 | `make spec-lint` | spectral on the OpenAPI spec |
 | `make ui-test` | `vue-tsc` + Vitest |
-| `make verify` | test, license-check, lint, coverage, spec-lint, ui-test |
+| `make mod-verify` | `go mod download` + `go mod verify`: the module cache matches `go.sum` |
+| `make verify` | mod-verify, test, license-check, lint, coverage, spec-lint, ui-test |
 
 - **Coverage gate: at least 70% per package** across `internal/` and `libs/` (`COVERAGE_THRESHOLD`). `app/` is
   covered by router and process tests but not gated. Raise the threshold over time, and never lower it to get a
@@ -24,8 +25,10 @@ How a new app checks its quality and ships. Copy the `Makefile`, `.golangci.yaml
   `zarf/allowedLicenses.json`. Review the list for your project's license.
 - `verify` runs every target, collects the failures and fails at the end, so one run reports all of them.
 - `make test` writes one cover profile and `make coverage` gates on it, so `verify` runs the suite once.
-- Known gap you inherit: `check-git-clean` ignores untracked files. The
-  reference-app `TODO.md` → "Fix the verify process" lists the fixes. Apply them in your copy if you can.
+- `check-git-clean` (a guard of `make tag`) fails when `git status --porcelain` prints anything, untracked files
+  included, and lists the dirty files.
+- The reference-app `TODO.md` → "Fix the verify process" lists the remaining verify fixes. Apply them in your copy
+  if you can.
 
 ## CI and release process
 
@@ -45,7 +48,7 @@ repo when you copy it:
   `go / spec-lint` and `webui / test` checks before merging.
 - **Require the branch to be up to date before merging**, or use a merge queue. Otherwise two PRs that each pass
   can break `main` together, and nothing notices until the next PR runs.
-- Keep `make tag`'s guards. It refuses off `main`, with unstaged changes, or with a version outside `vX.Y.Z[-pre]`,
+- Keep `make tag`'s guards. It refuses off `main`, with a dirty tree (untracked files included), or with a version outside `vX.Y.Z[-pre]`,
   because `release.yml` only fires on `v*.*.*` tags. It does not run `verify` itself.
 
 ### CI (`.github/workflows/`)
