@@ -163,14 +163,15 @@ VULN_PLATFORMS := linux/amd64 linux/arm64 windows/amd64 darwin/amd64 darwin/arm6
 # govulncheck fail with "updates to go.mod needed"), so the line goes away once the go line rises to the patched
 # release. A go.mod with neither line fails instead of scanning the local Go. `go env GOROOT` with GOTOOLCHAIN set to
 # that Go gives its root (the go command downloads it when it is not the local one), and its bin/ goes first on PATH
-# with GOTOOLCHAIN=local, so the go commands govulncheck runs are that Go and no other. govulncheck itself is built
-# once for the host (`go tool -n` prints the binary's path): GOOS set for `go tool` would build a binary for the
-# target, which the host cannot run. Every platform is scanned, then the target fails naming each one that failed. Not
-# part of verify: the database changes over time, so the same commit can pass today and fail tomorrow.
-# .github/workflows/vuln.yml runs it daily, and make tag runs it before it changes any tag. It needs the network to
-# read the database.
+# with GOTOOLCHAIN=local, so the go commands govulncheck runs are that Go and no other. GOROOT is set to that root too:
+# a GOROOT exported by the shell would make that go command load the standard library of another Go, and every scan
+# fail with "errors with the provided package patterns". govulncheck itself is built once for the host (`go tool -n`
+# prints the binary's path): GOOS set for `go tool` would build a binary for the target, which the host cannot run.
+# Every platform is scanned, then the target fails naming each one that failed. Not part of verify: the database
+# changes over time, so the same commit can pass today and fail tomorrow. .github/workflows/vuln.yml runs it daily,
+# and make tag runs it before it changes any tag. It needs the network to read the database.
 .PHONY: vuln
-vuln: ## report known vulnerabilities the code reaches with govulncheck, per release platform, on the Go of go.mod's toolchain line, or of its go line without one (not in verify: the database changes daily)
+vuln: ## report vulnerabilities the code reaches with govulncheck, per release platform, on go.mod's Go (not in verify)
 	@mod_json=$$(go mod edit -json) || exit 1; \
 	toolchain=$$(printf '%s\n' "$$mod_json" | awk -F'"' '$$2 == "Toolchain" { print $$4 }'); \
 	toolchain_from="the toolchain line of go.mod"; \
@@ -188,7 +189,8 @@ vuln: ## report known vulnerabilities the code reaches with govulncheck, per rel
 	failed=; \
 	for platform in $(VULN_PLATFORMS); do \
 		echo "govulncheck on $$platform with $$toolchain, $$toolchain_from"; \
-		PATH="$$goroot/bin:$$PATH" GOTOOLCHAIN=local GOOS=$${platform%/*} GOARCH=$${platform#*/} CGO_ENABLED=0 \
+		PATH="$$goroot/bin:$$PATH" GOROOT="$$goroot" GOTOOLCHAIN=local \
+			GOOS=$${platform%/*} GOARCH=$${platform#*/} CGO_ENABLED=0 \
 			"$$govulncheck" -show version ./... || failed="$$failed $$platform"; \
 	done; \
 	if [ -n "$$failed" ]; then echo "❌ govulncheck found reachable vulnerabilities, or failed, on:$$failed"; exit 1; fi; \

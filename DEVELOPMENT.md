@@ -33,7 +33,7 @@ make lint-actions   # actionlint and zizmor on the GitHub workflows of .github/w
 make spell          # typos on docs and code (allowed words in _typos.toml)
 make secrets        # gitleaks on the working tree, untracked files included (config in .gitleaks.toml)
 make secrets-range BASE=main  # gitleaks on the commits BASE..HEAD, as CI does with BASE=HEAD^1 on the PR merge commit
-make vuln           # govulncheck: known vulnerabilities the code reaches, per release platform, on the Go of go.mod's toolchain line, or of its go line without one (not in verify; daily in CI, and in make tag)
+make vuln           # govulncheck per release platform, on go.mod's Go (not in verify; daily in CI, and in make tag)
 make tools          # download the pinned tools into bin/
 make spec-lint      # lint the OpenAPI spec with spectral
 make ui-test        # web UI type check and unit tests
@@ -88,9 +88,9 @@ Tool versions are pinned in one place, shared by local make and CI:
 - **spectral**: `SPECTRAL_VERSION` in the `Makefile`, run through npx.
 - **Node**: `webui/.nvmrc`, which the workflows' setup-node reads through `node-version-file`.
 - **Go**: the `toolchain` line of `go.mod`, which the workflows' setup-go reads through `go-version-file` and
-  `make vuln` runs govulncheck with (that toolchain's `bin/` first on `PATH`), so CI, the release and the scan use one Go. Bump it with
-  `go mod edit -toolchain=go1.x.y`, the one edit. The `go` line is the floor consumers need, held by
-  `make go-floor-check`.
+  `make vuln` runs govulncheck with (that toolchain's `bin/` first on `PATH`, `GOROOT` set to its root), so CI, the
+  release and the scan use one Go. Bump it with `go mod edit -toolchain=go1.x.y`, the one edit. The `go` line is the
+  floor consumers need, held by `make go-floor-check`.
 
 `make print-VAR` prints any of these, for example `make -s print-GORELEASER` prints the path of the pinned goreleaser.
 CI runs the same `make tools` and make targets, so it never carries a tool version of its own.
