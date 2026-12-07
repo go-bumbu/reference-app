@@ -16,6 +16,12 @@ SHELLCHECK_SHA256_linux_amd64 := 11b3672390576d2dc9d7172d52d51a90f917100b07e0f84
 SHELLCHECK_SHA256_linux_arm64 := 67c620344c90f87fe229844d537bc45499c9e6bb93efeb136d0ccf05b6f51aed
 SHELLCHECK_SHA256_darwin_amd64 := 5d7d970bb3b1f4bbc085bb832931732628969873df9e13678cd0204ab540fc65
 SHELLCHECK_SHA256_darwin_arm64 := c014f7e5f766d68c9ce6f2cd322f8c2b7e531dc7ad7f008b30ec76b6d606a307
+# typos publishes no checksums file either: its sha256 per platform is pinned the same way (--repo crate-ci/typos).
+TYPOS_VERSION := v1.53.0
+TYPOS_SHA256_linux_amd64 := e9f7ad767336661a22b4977e929bdb8fef3d3d1ddb630e0cace651058e762681
+TYPOS_SHA256_linux_arm64 := 836dc050ba38f728ec8ed35ecb6d47d2959a8a6a9f22003c2dac0e08e605f7e6
+TYPOS_SHA256_darwin_amd64 := 5324d78ad8e0ee0579e515fdfb473c5730b5c76ebbc3da99832f5c48bd08e3b2
+TYPOS_SHA256_darwin_arm64 := a4877e9ec7062dcd4115a65184c31452dbdc59f06e42c81e13a2230710d92717
 # spectral runs through npx, which fetches this exact version.
 SPECTRAL_VERSION := 6.15.0
 
@@ -40,6 +46,9 @@ GORELEASER_ARCH = $(patsubst amd64,x86_64,$(TOOLS_ARCH))
 SHELLCHECK := $(TOOLS_BIN)/shellcheck-$(SHELLCHECK_VERSION)
 # shellcheck names its archives shellcheck-<version>.<os>.<arch> with x86_64 and aarch64.
 SHELLCHECK_ARCH = $(patsubst arm64,aarch64,$(patsubst amd64,x86_64,$(TOOLS_ARCH)))
+TYPOS := $(TOOLS_BIN)/typos-$(TYPOS_VERSION)
+# typos names its archives typos-<version>-<target> with Rust target triples (static musl builds on linux).
+TYPOS_TARGET = $(patsubst arm64,aarch64,$(patsubst amd64,x86_64,$(TOOLS_ARCH)))-$(patsubst darwin,apple-darwin,$(patsubst linux,unknown-linux-musl,$(TOOLS_OS)))
 
 default: help
 
@@ -72,6 +81,14 @@ lint: $(GOLANGCI_LINT) ## run go linter
 lint-sh: $(SHELLCHECK) ## run shellcheck on every committed shell script
 	@git ls-files -z '*.sh' | xargs -0 -r $(SHELLCHECK)
 	@echo "✅ shellcheck found no issues"
+
+# typos (https://github.com/crate-ci/typos) is the pinned release binary of bin/, fetched on first use. It walks the
+# repo like git (ignored files skipped, dotfiles included) and checks docs, comments, strings and identifiers; the
+# exclusions and allowed words are in _typos.toml.
+.PHONY: spell
+spell: $(TYPOS) ## check docs and code for typos (allowed words and exclusions in _typos.toml)
+	@$(TYPOS)
+	@echo "✅ typos found no typos"
 
 benchmark: ## run go benchmarks
 	@go test -run=^$$ -bench=. ./...
@@ -167,7 +184,7 @@ ui-test: ## run the web UI type check and unit tests (needs node)
 .PHONY: verify
 verify: ## run all checks; runs every check and fails if any fail
 	@fail=0; \
-	for target in mod-verify tidy-check go-floor-check test license-check lint lint-sh coverage spec-lint ui-test ui-build; do \
+	for target in mod-verify tidy-check go-floor-check test license-check lint lint-sh spell coverage spec-lint ui-test ui-build; do \
 		echo "==================== make $$target ===================="; \
 		$(MAKE) --no-print-directory $$target || fail=1; \
 	done; \
@@ -277,8 +294,11 @@ $(GORELEASER):
 $(SHELLCHECK):
 	$(call fetch-release,https://github.com/koalaman/shellcheck/releases/download/$(SHELLCHECK_VERSION),shellcheck-$(SHELLCHECK_VERSION).$(TOOLS_OS).$(SHELLCHECK_ARCH).tar.gz,sha256:$(SHELLCHECK_SHA256_$(TOOLS_OS)_$(TOOLS_ARCH)),shellcheck-$(SHELLCHECK_VERSION)/shellcheck,$@)
 
+$(TYPOS):
+	$(call fetch-release,https://github.com/crate-ci/typos/releases/download/$(TYPOS_VERSION),typos-$(TYPOS_VERSION)-$(TYPOS_TARGET).tar.gz,sha256:$(TYPOS_SHA256_$(TOOLS_OS)_$(TOOLS_ARCH)),./typos,$@)
+
 .PHONY: tools
-tools: $(GOLANGCI_LINT) $(GORELEASER) $(SHELLCHECK) ## download the pinned tools into bin/ (and the Go tools of tools/go.mod)
+tools: $(GOLANGCI_LINT) $(GORELEASER) $(SHELLCHECK) $(TYPOS) ## download the pinned tools into bin/ (and the Go tools of tools/go.mod)
 	@go -C tools mod download
 
 # Print a make variable, so CI reads the pins and tool paths from here: `make -s print-GORELEASER_VERSION`.

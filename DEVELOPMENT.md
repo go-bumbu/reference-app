@@ -15,7 +15,7 @@ how to build another app from this one.
 - curl, tar, and sha256sum or shasum, for `make tools`
 - docker, only for `make test-alldbs`
 
-golangci-lint, goreleaser, shellcheck and go-licence-detector need no install: make fetches the pinned versions (see Tools).
+golangci-lint, goreleaser, shellcheck, typos and go-licence-detector need no install: make fetches the pinned versions (see Tools).
 
 ## Common tasks
 
@@ -25,6 +25,7 @@ make test           # fast Go tests
 make test-alldbs    # Go tests on every database, Postgres included (needs docker)
 make lint           # golangci-lint (the pinned binary of bin/)
 make lint-sh        # shellcheck on the committed shell scripts (the pinned binary of bin/)
+make spell          # typos on docs and code (allowed words in _typos.toml)
 make tools          # download the pinned tools into bin/
 make spec-lint      # lint the OpenAPI spec with spectral
 make ui-test        # web UI type check and unit tests
@@ -41,12 +42,13 @@ reports all of them. CI runs the same `make verify` on every PR, and only on PRs
 
 Tool versions are pinned in one place, shared by local make and CI:
 
-- **Release binaries** (golangci-lint, goreleaser, shellcheck): `GOLANGCI_LINT_VERSION`, `GORELEASER_VERSION` and
-  `SHELLCHECK_VERSION` at the top of the `Makefile`. `make tools` downloads them into the gitignored `bin/`, the
-  version in the file name, and checks them against the release's checksums; `make lint`, `make build` and
-  `make lint-sh` fetch them on first use. To bump one, change the variable; the next run downloads the new version.
-  shellcheck publishes no checksums file, so its sha256 per platform is pinned in `SHELLCHECK_SHA256_<os>_<arch>`:
-  update those together with the version, from the digests GitHub lists for the release assets.
+- **Release binaries** (golangci-lint, goreleaser, shellcheck, typos): `GOLANGCI_LINT_VERSION`,
+  `GORELEASER_VERSION`, `SHELLCHECK_VERSION` and `TYPOS_VERSION` at the top of the `Makefile`. `make tools` downloads
+  them into the gitignored `bin/`, the version in the file name, and checks them against the release's checksums;
+  `make lint`, `make build`, `make lint-sh` and `make spell` fetch them on first use. To bump one, change the
+  variable; the next run downloads the new version. shellcheck and typos publish no checksums file, so their sha256
+  per platform is pinned in `SHELLCHECK_SHA256_<os>_<arch>` and `TYPOS_SHA256_<os>_<arch>`: update those together
+  with the version, from the digests GitHub lists for the release assets.
 - **Go tools** (go-licence-detector): `tools/go.mod`, a separate module, run through `go tool -modfile=tools/go.mod`.
   Bump with `go -C tools get -tool <module>@<version>` and `go -C tools mod tidy`. Never run
   `go mod tidy -modfile=tools/go.mod` (or `go get -modfile=...`) from the root: it acts on the main module.

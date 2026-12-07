@@ -1,0 +1,22 @@
+# typos (https://github.com/crate-ci/typos), run by `make spell`. It checks every file git does not ignore: docs,
+# comments, strings and identifiers. Add a word it flags wrongly to [default.extend-words] as `word = "word"`, with a
+# comment saying what it is; fix real typos instead.
+[files]
+# Check dotfiles too (.github/workflows, .golangci.yaml, ...), but not the git directory.
+ignore-hidden = false
+extend-exclude = [
+  "/.git/",
+  # generated checksums and lock files
+  "go.sum",
+  "webui/package-lock.json",
+  # fuzz corpus: inputs are deliberately odd
+  "**/testdata/fuzz/**",
+  # the user's task list, edited by hand only
+  "/TODO.md",
+]
+
+[default]
+extend-ignore-re = [
+  # vim modelines: option names such as fo (formatoptions) are not words
+  "vim: set [^\\n]*",
+]

@@ -1,7 +1,7 @@
 # Build and release — verify gates, CI and release process, goreleaser, deb, container image
 
 How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webui/.nvmrc`, `.golangci.yaml`,
-`.spectral.yaml`, `zarf/allowedLicenses.json`, `.github/workflows/{ci,release,fuzz}.yml`, both `.goreleaser*.yaml` files and
+`.spectral.yaml`, `_typos.toml`, `zarf/allowedLicenses.json`, `.github/workflows/{ci,release,fuzz}.yml`, both `.goreleaser*.yaml` files and
 `zarf/{packaging,docker}/`. Then apply the renames in [README.md](README.md). Background:
 [../agents/testing.md](../agents/testing.md) and [../agents/releasing.md](../agents/releasing.md).
 
@@ -12,13 +12,14 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webu
 | `make test` / `make test-alldbs` | Go tests with `-race` (needs cgo) and `-shuffle` on a fixed seed (`TEST_SHUFFLE`, `on` for a random order); the second adds Postgres through testdbs (needs docker) |
 | `make lint` | golangci-lint v2, the release binary pinned by `GOLANGCI_LINT_VERSION` and downloaded into `bin/` (`make tools`) |
 | `make lint-sh` | shellcheck, pinned by `SHELLCHECK_VERSION`, on every committed `*.sh` (the deb's `zarf/packaging/` scripts) |
+| `make spell` | typos, pinned by `TYPOS_VERSION`, on every file git does not ignore; exclusions and allowed words in `_typos.toml` |
 | `make spec-lint` | spectral on the OpenAPI spec |
 | `make ui-test` | `vue-tsc` + Vitest |
 | `make ui-build` | `npm run build` into the gitignored `webui/dist`, after `make ui-prepare`; catches a broken production build without touching the embedded UI |
 | `make mod-verify` | `go mod download` + `go mod verify`: the module cache matches `go.sum` |
 | `make tidy-check` | `go mod tidy -diff` for `go.mod` and `go -C tools mod tidy -diff` for `tools/go.mod`: fails when either is not tidy |
 | `make go-floor-check` | the `go` line of `go.mod` is not above `GO_FLOOR`, the minimum Go your consumers inherit |
-| `make verify` | mod-verify, tidy-check, go-floor-check, test, license-check, lint, lint-sh, coverage, spec-lint, ui-test, ui-build |
+| `make verify` | mod-verify, tidy-check, go-floor-check, test, license-check, lint, lint-sh, spell, coverage, spec-lint, ui-test, ui-build |
 | `make fuzz` | every fuzz target for `FUZZTIME` (10s) each; random, so not part of `verify` |
 
 - **Coverage gate: at least 70% per package** across `internal/` and `libs/` (`COVERAGE_THRESHOLD`). `app/` is
@@ -30,10 +31,11 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webu
   `zarf/allowedLicenses.json`. Review the list for your project's license. It is pinned in `tools/go.mod`, a
   separate module that keeps tool dependencies out of the main `go.mod`, and runs through
   `go tool -modfile=tools/go.mod`.
-- **Tool pins**: the Makefile pins golangci-lint, goreleaser and shellcheck as `*_VERSION` variables; `make tools`
-  downloads their release binaries into `bin/` with the version in the file name, checked against the release's
-  checksums, and the targets that use them fetch them on first use. shellcheck publishes no checksums file, so its
-  sha256 per platform is pinned next to its version (`SHELLCHECK_SHA256_<os>_<arch>`): update those with the version. `make print-VAR` prints a pin or path for CI. Add `/bin/` to your
+- **Tool pins**: the Makefile pins golangci-lint, goreleaser, shellcheck and typos as `*_VERSION` variables;
+  `make tools` downloads their release binaries into `bin/` with the version in the file name, checked against the
+  release's checksums, and the targets that use them fetch them on first use. shellcheck and typos publish no
+  checksums file, so their sha256 per platform is pinned next to the version (`SHELLCHECK_SHA256_<os>_<arch>`,
+  `TYPOS_SHA256_<os>_<arch>`): update those with the version. `make print-VAR` prints a pin or path for CI. Add `/bin/` to your
   `.gitignore`: `make tag` and goreleaser refuse a dirty tree. Go tools go in `tools/go.mod`, spectral's version in
   `SPECTRAL_VERSION` (run through npx), and Node's in `webui/.nvmrc`, which setup-node reads through
   `node-version-file`. The workflows hold no tool version of their own: they run `make tools` and the make targets.

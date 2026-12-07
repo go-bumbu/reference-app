@@ -56,10 +56,11 @@ already catalogued with a direction in `TODO.md`. Layering and decisions: [archi
 | Release: zips, debs, container image, UI zip | Implemented | goreleaser — [releasing.md](releasing.md) |
 | Tool versions pinned in one place, shared by local make and CI | Implemented | `Makefile` vars (`make tools` → checksum-checked `bin/`), `tools/go.mod` via `go tool -modfile`, `webui/.nvmrc` — [DEVELOPMENT.md](../../DEVELOPMENT.md) → "Tools", [testing.md](testing.md) |
 | CI calling the same make targets as local verify | Implemented | `.github/workflows/ci.yml`: one PR job running `make tools`, `make ui-prepare`, `make verify` — [testing.md](testing.md) → "CI vs local" |
+| Repo hygiene gates: tidy `go.mod`s, shellcheck, spelling | Implemented | `make tidy-check`, `make lint-sh`, `make spell` (`_typos.toml`), all in `verify` — [testing.md](testing.md) |
 | docker compose setup | Not implemented | `TODO.md` → "pending" |
 | Layer rules enforced in lint | Not implemented | `.go-deps-view.config` only visualizes; depguard planned in `TODO.md` |
 
 ## Not implemented (catalogued in TODO.md)
 
 `TODO.md` → "Verify and code quality" holds the chosen direction for: a formatting gate, `go-test-coverage` instead of the awk parser,
-`govulncheck`, extra linters, and workflow / secret / spelling checks. Implement from there; do not redesign them.
+`govulncheck`, extra linters, and workflow / secret checks. Implement from there; do not redesign them.
