@@ -365,6 +365,14 @@ $(TYPOS):
 $(ZIZMOR):
 	$(call fetch-release,https://github.com/zizmorcore/zizmor/releases/download/$(ZIZMOR_VERSION),zizmor-$(ZIZMOR_TARGET).tar.gz,sha256:$(ZIZMOR_SHA256_$(TOOLS_OS)_$(TOOLS_ARCH)),zizmor,$@)
 
+# lefthook (https://github.com/evilmartians/lefthook) is pinned in tools/go.mod and configured in lefthook.yml: its
+# pre-commit hook runs `make check`. Plain `lefthook install`: it refuses when git's core.hooksPath is set (a global
+# hooks dir, say), and this target never overrides that, since --force or --reset-hooks-path would change your git
+# setup. DEVELOPMENT.md says what to do then.
+.PHONY: hooks
+hooks: ## install the git hooks of lefthook.yml (pre-commit: make check)
+	@$(GO_TOOL) lefthook install
+
 .PHONY: tools
 tools: $(GOLANGCI_LINT) $(GORELEASER) $(SHELLCHECK) $(TYPOS) $(ZIZMOR) ## download the pinned tools into bin/ (and the Go tools of tools/go.mod)
 	@go -C tools mod download

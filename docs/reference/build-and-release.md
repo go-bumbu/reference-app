@@ -1,7 +1,7 @@
 # Build and release — verify gates, CI and release process, goreleaser, deb, container image
 
 How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webui/.nvmrc`, `.golangci.yaml`,
-`.spectral.yaml`, `_typos.toml`, `.gitleaks.toml`, `.testcoverage.yml`, `zarf/allowedLicenses.json`,
+`.spectral.yaml`, `_typos.toml`, `.gitleaks.toml`, `.testcoverage.yml`, `lefthook.yml`, `zarf/allowedLicenses.json`,
 `.github/workflows/{ci,release,fuzz}.yml`, `.github/golangci-lint-matcher.json`, both `.goreleaser*.yaml` files and
 `zarf/{packaging,docker}/`. Then apply the renames in [README.md](README.md). Background:
 [../agents/testing.md](../agents/testing.md) and [../agents/releasing.md](../agents/releasing.md).
@@ -24,7 +24,8 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webu
 | `make mod-verify` | `go mod download` + `go mod verify`: the module cache matches `go.sum` |
 | `make tidy-check` | `go mod tidy -diff` for `go.mod` and `go -C tools mod tidy -diff` for `tools/go.mod`: fails when either is not tidy |
 | `make go-floor-check` | the `go` line of `go.mod` is not above `GO_FLOOR`, the minimum Go your consumers inherit |
-| `make check` | the fast gates `CHECK_TARGETS`: tidy-check, lint, test (with `-race`) |
+| `make check` | the fast gates `CHECK_TARGETS`: tidy-check, lint, test (with `-race`); the pre-commit hook of `lefthook.yml` runs it |
+| `make hooks` | `lefthook install` (pinned in `tools/go.mod`): installs the hooks of `lefthook.yml`; refuses when git's `core.hooksPath` is set, and never forces |
 | `make verify` | every gate, `VERIFY_TARGETS`: mod-verify, go-floor-check, the `CHECK_TARGETS`, license-check, lint-sh, lint-actions, spell, secrets, coverage, spec-lint, ui-test, ui-build |
 | `make fuzz` | every fuzz target for `FUZZTIME` (10s) each; random, so not part of `verify` |
 
@@ -59,7 +60,7 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webu
   checksums file, so their sha256 per platform is pinned next to the version (`SHELLCHECK_SHA256_<os>_<arch>`,
   `TYPOS_SHA256_<os>_<arch>`, `ZIZMOR_SHA256_<os>_<arch>`): update those with the version. `make print-VAR` prints a pin
   or path for CI. Add `/bin/` to your `.gitignore`: `make tag` and goreleaser refuse a dirty tree. Go tools (actionlint,
-  gitleaks, go-licence-detector, go-test-coverage) go in `tools/go.mod`, spectral's version in `SPECTRAL_VERSION` (run through
+  gitleaks, go-licence-detector, go-test-coverage, lefthook) go in `tools/go.mod`, spectral's version in `SPECTRAL_VERSION` (run through
   npx), and Node's in `webui/.nvmrc`, which setup-node reads through `node-version-file`. The workflows hold no tool
   version of their own: they run `make tools` and the make targets.
 - `verify` runs every target, collects the failures and fails at the end, so one run reports all of them. `check`

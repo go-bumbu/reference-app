@@ -15,7 +15,7 @@ how to build another app from this one.
 - curl, tar, and sha256sum or shasum, for `make tools`
 - docker, only for `make test-alldbs`
 
-golangci-lint, goreleaser, shellcheck, typos, zizmor, actionlint, gitleaks, go-licence-detector and go-test-coverage need no install: make fetches the pinned versions (see Tools).
+golangci-lint, goreleaser, shellcheck, typos, zizmor, actionlint, gitleaks, go-licence-detector, go-test-coverage and lefthook need no install: make fetches the pinned versions (see Tools).
 
 ## Common tasks
 
@@ -39,11 +39,31 @@ make verify         # the full check: tests, license check, lint, secret scan, c
 ```
 
 Run `make check` while you work: it runs `tidy-check`, `lint` and `make test`, the gates that catch most failures.
+`make hooks` installs a git pre-commit hook that runs it on every commit (see Git hooks below).
 Run `make verify` before opening a PR. It runs every check and fails at the end if any failed, so one run
 reports all of them. CI runs the same `make verify` on every PR, and only on PRs (the `ci` workflow: `make tools`,
 `make ui-prepare`, `make verify`, then `make secrets-range` with the PR base, so a secret added and removed again
 inside the branch fails too), so it runs exactly the local checks; it does not run Postgres. See
 [docs/agents/testing.md](docs/agents/testing.md).
+
+## Git hooks
+
+```sh
+make hooks          # install the hooks of lefthook.yml into .git/hooks, once per clone
+```
+
+The pre-commit hook runs `make check`, the same target you run by hand, and a failing check stops the commit
+(`git commit --no-verify` skips it). It checks the working tree, not only the staged content, and stashes nothing:
+unstaged changes are checked too, and stay where they are. lefthook is pinned in `tools/go.mod`; the hooks call it
+through `go tool -modfile=tools/go.mod lefthook`, so nothing needs installing. `lefthook run pre-commit` runs the hook
+without committing; with nothing staged, it skips the check.
+
+`make hooks` runs plain `lefthook install`, which refuses when git's `core.hooksPath` is set
+(`git config --get core.hooksPath` prints a directory, often from your global config): git then runs the hooks of
+that directory, not `.git/hooks`. `make hooks` never passes `--force` (it would write lefthook's hooks into that
+shared directory, for every repo) or `--reset-hooks-path` (it would unset your setting). Either have a hook of your
+`core.hooksPath` directory call `go tool -modfile=tools/go.mod lefthook run pre-commit` in this repo, or run
+`make check` yourself before you commit.
 
 ## Tools
 
@@ -57,7 +77,7 @@ Tool versions are pinned in one place, shared by local make and CI:
   zizmor publish no checksums file, so their sha256 per platform is pinned in `SHELLCHECK_SHA256_<os>_<arch>`,
   `TYPOS_SHA256_<os>_<arch>` and `ZIZMOR_SHA256_<os>_<arch>`: update those together with the version, from the
   digests GitHub lists for the release assets.
-- **Go tools** (actionlint, gitleaks, go-licence-detector, go-test-coverage): `tools/go.mod`, a separate module, run through `go tool -modfile=tools/go.mod`.
+- **Go tools** (actionlint, gitleaks, go-licence-detector, go-test-coverage, lefthook): `tools/go.mod`, a separate module, run through `go tool -modfile=tools/go.mod`.
   Bump with `go -C tools get -tool <module>@<version>` and `go -C tools mod tidy`. Never run
   `go mod tidy -modfile=tools/go.mod` (or `go get -modfile=...`) from the root: it acts on the main module.
   `make tidy-check` (part of `make verify`) fails when `go.mod` or `tools/go.mod` is not tidy.
