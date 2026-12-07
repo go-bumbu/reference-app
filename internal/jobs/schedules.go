@@ -302,6 +302,10 @@ func (s *Service) ownedSchedule(ctx context.Context, a Actor, job, id string) (s
 // as when the schedule is saved or the server starts: then `0 0 0 29 2 ?` can
 // fire on 1 March of a year that is not a leap year, and `0 0 0 31 4,5 ?` on
 // 1 May. Refusing those would refuse crons that also fire correctly.
+//
+// A number out of its field's range is refused in a list too (see
+// fieldsInRange): the quartz parser takes month 0 in `0,1` and fires it in
+// December.
 func validateCron(expr string) (string, error) {
 	expr = strings.TrimSpace(expr)
 	switch {
@@ -327,6 +331,9 @@ func validateCron(expr string) (string, error) {
 	fields := strings.Fields(cron)
 	if len(fields) == 7 && !yearsFit(fields[6]) {
 		return "", &ValidationError{Field: "cron", Msg: fmt.Sprintf("the year field must name years up to %d only", MaxCronYear)}
+	}
+	if msg := fieldsInRange(fields); msg != "" {
+		return "", &ValidationError{Field: "cron", Msg: msg}
 	}
 	if msg := datesExist(fields); msg != "" {
 		return "", &ValidationError{Field: "cron", Msg: msg}
