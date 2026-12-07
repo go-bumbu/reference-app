@@ -221,5 +221,8 @@ The license ships in every archive, in the deb (`/usr/share/doc/<app>/LICENSE`) 
 
 ## Local release dry run
 
-`make build` builds the current platform into `dist/` with the pinned goreleaser. To run the whole release without
-publishing: `make tools package-ui && "$(make -s print-GORELEASER)" release --snapshot --clean`.
+`make build` builds the current platform into `dist/` with the pinned goreleaser, always as a snapshot
+(`build --snapshot`): it works on any commit, and a tagged one also gets a snapshot version. `--auto-snapshot`
+would not do: it turns snapshot on only for a dirty tree, and the UI build writes gitignored files only, so on a
+clean commit with no tag goreleaser fails. To run the whole release without publishing:
+`make tools package-ui && "$(make -s print-GORELEASER)" release --snapshot --clean`.

@@ -121,7 +121,7 @@ another identity. See [docs/agents/web-ui.md](docs/agents/web-ui.md).
 ## Build
 
 ```sh
-make build          # build the web UI, then the binary for the current OS/arch into dist/
+make build          # build the web UI, then a snapshot binary for the current OS/arch into dist/ (any commit, tagged or not)
 make clean          # remove dist/ and the local database of `make run`
 ```
 

@@ -354,8 +354,12 @@ package-ui: ## build the web UI and copy it into app/spa/files/ui for embedding
 ##@ Building
 #==========================================================================================
 
-build: package-ui $(GORELEASER) ## use goreleaser to build to current OS/Arch, web UI included
-	@$(GORELEASER) build --auto-snapshot --clean --single-target
+# A local build only, so always a snapshot (the version template of `snapshot:` in .goreleaser.yaml), on any commit,
+# tagged or not: --auto-snapshot would turn it on only for a dirty tree, and package-ui writes gitignored files only,
+# so on a clean commit with no tag goreleaser would fail, since the last tag was not made against it. Releases run
+# `release --clean` in release.yml, never this target.
+build: package-ui $(GORELEASER) ## use goreleaser to build a snapshot for the current OS/Arch, web UI included
+	@$(GORELEASER) build --snapshot --clean --single-target
 
 #==========================================================================================
 ##@ Tools
