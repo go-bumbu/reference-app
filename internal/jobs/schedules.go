@@ -32,8 +32,9 @@ type Schedule struct {
 	ID  string
 	Job string
 	// Cron is the stored Quartz form (seconds first): 6 fields, or 7 with a
-	// year. A year that has passed never fires, so a cron whose dates have all
-	// passed is stored only on a disabled schedule.
+	// year field (`*`, `?`, or a number, list, range or step of years from
+	// 1970 to 3940). A year that has passed never fires, so a cron whose dates
+	// have all passed is stored only on a disabled schedule.
 	Cron    string
 	Enabled bool
 	// NextRunAt is when it fires next; zero while it is disabled.
@@ -239,10 +240,11 @@ func (s *Service) ownedSchedule(ctx context.Context, a Actor, job, id string) (s
 }
 
 // validateCron checks a cron expression and returns its stored Quartz form: 6
-// fields, or 7 when it has the optional year field, which keeps any year,
-// past ones too (a year that has passed never fires). Besides being valid, it
-// must fire at most once a minute: the seconds field
-// is one number. A tenant cannot keep the shared workers busy every second.
+// fields, or 7 when it has the optional year field. The quartz parser takes
+// years from 1970 to 3940 and rejects one outside them, such as 1969; past
+// years in that range are kept (a year that has passed never fires). Besides
+// being valid, it must fire at most once a minute: the seconds field is one
+// number. A tenant cannot keep the shared workers busy every second.
 func validateCron(expr string) (string, error) {
 	expr = strings.TrimSpace(expr)
 	switch {
