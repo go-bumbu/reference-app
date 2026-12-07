@@ -53,18 +53,31 @@ func GetDefault(level slog.Level) (*slog.Logger, error) {
 
 		defaultHandler = slogformatter.NewFormatterHandler(fmts...)(consoleHan)
 	} else {
-		jsonHandler := slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{
-			Level: level,
-		})
-
-		// formatters
-		var fmts []slogformatter.Formatter
-		timeFmt := slogformatter.TimeFormatter(time.RFC3339, time.UTC)
-		fmts = append(fmts, timeFmt)
-		defaultHandler = slogformatter.NewFormatterHandler(fmts...)(jsonHandler)
+		defaultHandler = newJSONHandler(os.Stdout, level)
 	}
 	logger := slog.New(defaultHandler)
 	return logger, nil
+}
+
+// newJSONHandler returns a handler that writes JSON records to w at the given level, with every time in UTC: the
+// record time through ReplaceAttr, since the formatter handler passes r.Time through as it is, and time.Time
+// attributes as RFC 3339 strings.
+func newJSONHandler(w io.Writer, level slog.Level) slog.Handler {
+	jsonHandler := slog.NewJSONHandler(w, &slog.HandlerOptions{
+		Level: level,
+		ReplaceAttr: func(groups []string, a slog.Attr) slog.Attr {
+			if len(groups) == 0 && a.Key == slog.TimeKey && a.Value.Kind() == slog.KindTime {
+				return slog.Time(slog.TimeKey, a.Value.Time().UTC())
+			}
+			return a
+		},
+	})
+
+	// formatters
+	var fmts []slogformatter.Formatter
+	timeFmt := slogformatter.TimeFormatter(time.RFC3339, time.UTC)
+	fmts = append(fmts, timeFmt)
+	return slogformatter.NewFormatterHandler(fmts...)(jsonHandler)
 }
 
 // SilentLogger returns a logger that does not write any output.
