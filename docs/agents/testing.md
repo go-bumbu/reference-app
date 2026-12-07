@@ -46,31 +46,30 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
   `go -C tools get -tool <module>@<version>`, never with `-modfile` from the root. A tool version whose `go` line is
   above the one of `go.mod` raises the `go` line of `tools/go.mod`: pick an older version instead (`go-test-coverage`
   stays at v2.19.0, the last on Go 1.26).
-- **Lint**: `standard` linters plus `nolintlint`, `gocyclo` (15), `gocognit` (15), `nestif` (6) and `gosec`;
-  complexity linters are skipped in `_test.go`. The correctness linters run on tests too: `errorlint`, `nilerr`,
-  `nilnil`, `bodyclose`, `noctx`, `contextcheck`, `rowserrcheck`, `sqlclosecheck`, `forcetypeassert` and
-  `exhaustive` (a switch over an enum lists every value, even with a trailing fallback: there is no
-  `default-signifies-exhaustive`, so a new value fails lint at every switch that misses it). The idiom and modern Go
-  linters run on tests too: `gocritic` (its default checks plus the `diagnostic` tag; not `performance` or `style`),
-  `revive` (its default rules), `modernize` (the code Go 1.26 writes
-  shorter: `new(expr)`, `errors.AsType`, `WaitGroup.Go`, range over an int), `intrange`, `perfsprint`,
-  `usestdlibvars`, `unconvert`, `unparam` and `errname` (error types end in `Error`, sentinels start with `Err`).
-  The test linters: `tparallel` flags `t.Parallel()` called in only some subtests of a test, or only in the parent;
-  `thelper` wants a helper that takes `*testing.T` to call `t.Helper()` first. One `exclusions.rules` entry spares
-  the test bodies passed to `forEachDB` (matched by their `forEachDB(t, func(t *testing.T, db *gorm.DB) {` line):
-  they are tests, and `t.Helper()` in them would report every failure at the `forEachDB` line.
-  The docs linters: `revive`'s default rules `exported` and `package-comments` want a doc comment on every package
-  and every exported name in the module, `internal/` included (a module's exported names are its API); `godot`
-  wants doc comments (`scope: declarations`, not inline comments) to end in a period; `misspell` flags common English
-  misspellings. A doc comment is a sentence that starts with the name and says what it does.
-  Initialisms are upper case (`BindIP`, `attachAPIV0`); a config field keeps its old key with a `config:"..."` tag.
-  A `//nolint` must name the linter and explain itself — fix the code instead when you can. The `formatters:` of
-  `.golangci.yaml` are part of the same run: `gofumpt` (a stricter `gofmt`) and `gci` with the import groups standard
-  library, third party, then this module (`localmodule`, read from `go.mod`, so a copied project needs no rename). A
-  formatting issue fails `make lint`; run `make fmt` to fix it (`golangci-lint fmt --diff` shows the change first). No
-  `goimports`: as a check it adds nothing over `gci`, since the compiler already rejects unused or missing imports.
-  The list of a failing run is complete: `issues.max-same-issues` and `issues.max-issues-per-linter` are `0` (no
-  limit). The defaults hide all but 3 issues with the same text, and every formatter issue has the same text.
+- **Lint**: `standard` linters plus `nolintlint`, `gocyclo` (15), `gocognit` (15), `nestif` (6) and `gosec`; complexity
+  linters are skipped in `_test.go`. The correctness linters run on tests too: `errorlint`, `nilerr`, `nilnil`,
+  `bodyclose`, `noctx`, `contextcheck`, `rowserrcheck`, `sqlclosecheck`, `forcetypeassert` and `exhaustive` (a switch
+  over an enum lists every value, even with a trailing fallback: there is no `default-signifies-exhaustive`, so a new
+  value fails lint at every switch that misses it). The idiom and modern Go linters run on tests too: `gocritic` (its
+  default checks plus the `diagnostic` tag; not `performance` or `style`), `revive` (its default rules), `modernize`
+  (the code Go 1.26 writes shorter: `new(expr)`, `errors.AsType`, `WaitGroup.Go`, range over an int), `intrange`,
+  `perfsprint`, `usestdlibvars`, `unconvert`, `unparam` and `errname` (error types end in `Error`, sentinels start with
+  `Err`). The test linters: `tparallel` flags `t.Parallel()` called in only some subtests of a test, or only in the
+  parent; `thelper` wants a helper that takes `*testing.T` to call `t.Helper()` first. One `exclusions.rules` entry
+  spares the test bodies passed to `forEachDB` (matched by their `forEachDB(t, func(t *testing.T, db *gorm.DB) {` line):
+  they are tests, and `t.Helper()` in them would report every failure at the `forEachDB` line. The docs linters:
+  `revive`'s default rules `exported` and `package-comments` want a doc comment on every package and every exported name
+  in the module, `internal/` included (a module's exported names are its API); `godot` wants doc comments
+  (`scope: declarations`, not inline comments) to end in a period; `misspell` flags common English misspellings. A doc
+  comment is a sentence that starts with the name and says what it does. Initialisms are upper case (`BindIP`,
+  `attachAPIV0`); a config field keeps its old key with a `config:"..."` tag. A `//nolint` must name the linter and
+  explain itself — fix the code instead when you can. The `formatters:` of `.golangci.yaml` are part of the same run:
+  `gofumpt` (a stricter `gofmt`) and `gci` with the import groups standard library, third party, then this module
+  (`localmodule`, read from `go.mod`, so a copied project needs no rename). A formatting issue fails `make lint`; run
+  `make fmt` to fix it (`golangci-lint fmt --diff` shows the change first). No `goimports`: as a check it adds nothing
+  over `gci`, since the compiler already rejects unused or missing imports. The list of a failing run is complete:
+  `issues.max-same-issues` and `issues.max-issues-per-linter` are `0` (no limit). The defaults hide all but 3 issues
+  with the same text, and every formatter issue has the same text.
 - **Fuzzing**: the parsers of untrusted input have fuzz targets: `FuzzParse` (`libs/keyscope`: no panic, errors
   are `*ParseError`, a grant parses back from its `Scopes`) and `FuzzValidateCron` (`internal/jobs`: no panic, the
   normalized cron validates again to itself). The deterministic gate is their seed corpus: the `f.Add` seeds plus the
