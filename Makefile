@@ -296,8 +296,13 @@ $(TYPOS):
 tools: $(GOLANGCI_LINT) $(GORELEASER) $(SHELLCHECK) $(TYPOS) ## download the pinned tools into bin/ (and the Go tools of tools/go.mod)
 	@go -C tools mod download
 
-# Print a make variable, so CI reads the pins and tool paths from here: `make -s print-GORELEASER_VERSION`.
+# Print a make variable, so CI reads the pins and tool paths from here: `make -s print-GORELEASER_VERSION`. A name make
+# does not know fails, so a misspelled pin stops CI instead of handing it an empty string.
 print-%:
+	@if [ "$(origin $*)" = undefined ]; then \
+		echo "❌ make variable $* is not defined" >&2; \
+		exit 1; \
+	fi
 	@printf '%s\n' '$($*)'
 
 #==========================================================================================
