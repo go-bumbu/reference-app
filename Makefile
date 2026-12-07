@@ -161,15 +161,17 @@ VULN_PLATFORMS := linux/amd64 linux/arm64 windows/amd64 darwin/amd64 darwin/arm6
 # Go is installed: the line is read with `go mod edit -json`. A go.mod without one scans go<go line> instead, the Go
 # CI and release.yml build with then: go mod tidy drops a toolchain line equal to the go line (one left there makes
 # govulncheck fail with "updates to go.mod needed"), so the line goes away once the go line rises to the patched
-# release. A go.mod with neither line fails instead of scanning the local Go. `go env GOROOT` with GOTOOLCHAIN set to
-# that Go gives its root (the go command downloads it when it is not the local one), and its bin/ goes first on PATH
-# with GOTOOLCHAIN=local, so the go commands govulncheck runs are that Go and no other. GOROOT is set to that root too:
-# a GOROOT exported by the shell would make that go command load the standard library of another Go, and every scan
-# fail with "errors with the provided package patterns". govulncheck itself is built once for the host (`go tool -n`
-# prints the binary's path): GOOS set for `go tool` would build a binary for the target, which the host cannot run.
-# Every platform is scanned, then the target fails naming each one that failed. Not part of verify: the database
-# changes over time, so the same commit can pass today and fail tomorrow. .github/workflows/vuln.yml runs it daily,
-# and make tag runs it before it changes any tag. It needs the network to read the database.
+# release. A go line without a patch number, such as 1.26, scans its first release, go1.26.0: go1.26 names a language
+# version, not a toolchain the go command can download. A go.mod with neither line fails instead of scanning the local
+# Go. `go env GOROOT` with GOTOOLCHAIN set to that Go gives its root (the go command downloads it when it is not the
+# local one), and its bin/ goes first on PATH with GOTOOLCHAIN=local, so the go commands govulncheck runs are that Go
+# and no other. GOROOT is set to that root too: a GOROOT exported by the shell would make that go command load the
+# standard library of another Go, and every scan fail with "errors with the provided package patterns". govulncheck
+# itself is built once for the host (`go tool -n` prints the binary's path): GOOS set for `go tool` would build a
+# binary for the target, which the host cannot run. Every platform is scanned, then the target fails naming each one
+# that failed. Not part of verify: the database changes over time, so the same commit can pass today and fail
+# tomorrow. .github/workflows/vuln.yml runs it daily, and make tag runs it before it changes any tag. It needs the
+# network to read the database.
 .PHONY: vuln
 vuln: ## report vulnerabilities the code reaches with govulncheck, per release platform, on go.mod's Go (not in verify)
 	@mod_json=$$(go mod edit -json) || exit 1; \
@@ -181,6 +183,7 @@ vuln: ## report vulnerabilities the code reaches with govulncheck, per release p
 			echo "❌ go.mod has neither a toolchain line nor a go line: add the Go the release builds with (go mod edit -toolchain=go1.x.y)"; \
 			exit 1; \
 		fi; \
+		case $$go_line in *[!0-9.]* | *.*.*) ;; *.*) go_line=$$go_line.0 ;; esac; \
 		toolchain=go$$go_line; \
 		toolchain_from="the go line of go.mod, which has no toolchain line"; \
 	fi; \
