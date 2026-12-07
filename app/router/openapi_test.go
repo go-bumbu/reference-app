@@ -319,6 +319,11 @@ func TestOpenAPIResponseContract(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			// disabled, so storable, though its years have passed
+			pastSched, err := deps.jobs.CreateSchedule(ctx, adminJobs, jobs.ScanNotes, jobs.ScheduleInput{Cron: "0 0 3 * * * 2020"})
+			if err != nil {
+				t.Fatal(err)
+			}
 			const scheds = "/jobs/scan-notes/schedules/"
 			r := newTestRouter(t, deps, production, AuthCfg{Method: AuthNone})
 			const tooBig = "9223372036854775808" // 1<<63: past every database's integer
@@ -595,6 +600,26 @@ func TestOpenAPIResponseContract(t *testing.T) {
 				{
 					name: "create schedule of a missing job", method: http.MethodPost, path: "/jobs/nope/schedules",
 					specPath: "/jobs/{jobName}/schedules", body: `{"cron":"0 4 * * *"}`, wantStatus: http.StatusNotFound,
+				},
+				{
+					name: "create enabled schedule whose years have passed", method: http.MethodPost, path: "/jobs/scan-notes/schedules",
+					specPath: "/jobs/{jobName}/schedules", body: `{"cron":"0 0 3 * * * 2020"}`,
+					wantStatus: http.StatusUnprocessableEntity,
+				},
+				{
+					name: "create disabled schedule whose years have passed", method: http.MethodPost,
+					path: "/jobs/scan-notes/schedules", specPath: "/jobs/{jobName}/schedules",
+					body: `{"cron":"0 0 3 * * * 2020","enabled":false}`, wantStatus: http.StatusCreated,
+				},
+				{
+					name: "enable schedule whose years have passed", method: http.MethodPatch, path: scheds + pastSched.ID,
+					specPath: "/jobs/{jobName}/schedules/{scheduleId}", body: `{"enabled":true}`,
+					wantStatus: http.StatusUnprocessableEntity,
+				},
+				{
+					name: "change enabled schedule to years that have passed", method: http.MethodPatch, path: scheds + sched.ID,
+					specPath: "/jobs/{jobName}/schedules/{scheduleId}", body: `{"cron":"0 0 3 * * * 2020"}`,
+					wantStatus: http.StatusUnprocessableEntity,
 				},
 				{
 					name: "pause schedule", method: http.MethodPatch, path: scheds + sched.ID,

@@ -21,7 +21,8 @@ type Job struct {
 type JobSchedule struct {
 	ID string `json:"id"`
 	// Cron is the stored Quartz form (seconds first): 6 fields, or 7 with a
-	// year. A year that has passed never fires.
+	// year. A year that has passed never fires, so a cron whose dates have all
+	// passed is stored only on a disabled schedule.
 	Cron    string `json:"cron"`
 	Enabled bool   `json:"enabled"`
 	// NextRunAt is nil while the schedule is disabled.

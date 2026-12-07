@@ -22,8 +22,8 @@ See [architecture.md](architecture.md) for the tiers, [auth-and-tenancy.md](auth
 | `DELETE /api/v0/tags/{tagId}` | protected | delete the tag and its subtree, taking them off the notes; `204` |
 | `GET /api/v0/jobs` | protected | the jobs the app defines, each with the tenant's schedules of it |
 | `POST /api/v0/jobs/{jobName}/runs` | protected | queue a run for the tenant: `202` + `Location`, or `200` with the tenant's run already waiting or running; `429` when the queue is full |
-| `POST /api/v0/jobs/{jobName}/schedules` | protected | add a cron schedule; `201` + `Location`; `422` for a bad cron, one firing more than once a minute, or a 6th schedule |
-| `PATCH` / `DELETE /api/v0/jobs/{jobName}/schedules/{scheduleId}` | protected | change the cron or pause / resume (absent fields untouched); delete, `204` |
+| `POST /api/v0/jobs/{jobName}/schedules` | protected | add a cron schedule; `201` + `Location`; `422` for a bad cron, one firing more than once a minute, an enabled one that never fires again (every date it names has passed, such as a year that has passed; a disabled one is stored), or a 6th schedule |
+| `PATCH` / `DELETE /api/v0/jobs/{jobName}/schedules/{scheduleId}` | protected | change the cron or pause / resume (absent fields untouched), `422` when the schedule would be enabled with a cron that never fires again (pointer `/cron` when the patch sets the cron, else `/enabled`); delete, `204` |
 | `GET /api/v0/job-runs` | protected | the tenant's runs, newest first, with progress while running |
 | `GET /api/v0/job-runs/{runId}` | protected | one run; another tenant's is `404` |
 | `POST /api/v0/job-runs/{runId}/cancel` | protected | cancel a waiting run or stop a running one; `204`, also for a run that already ended |

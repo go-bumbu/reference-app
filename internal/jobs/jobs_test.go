@@ -539,6 +539,53 @@ func TestScheduleValidation(t *testing.T) {
 	})
 }
 
+// A cron whose years have all passed never fires again. An enabled schedule of
+// it is a ValidationError, on create, on enable and on a cron change, and the
+// failed call stores nothing; a disabled one is stored.
+func TestEnabledScheduleMustFireAgain(t *testing.T) {
+	forEachDB(t, func(t *testing.T, db *gorm.DB) {
+		svc := newService(t, db, Cfg{})
+		ctx := context.Background()
+		const past = "0 0 3 * * * 2020"
+
+		var verr *ValidationError
+		if _, err := svc.CreateSchedule(ctx, acme, ScanNotes, ScheduleInput{Cron: past, Enabled: true}); !errors.As(err, &verr) ||
+			verr.Field != "cron" {
+			t.Errorf("create enabled with past years: got %v, want a ValidationError on cron", err)
+		}
+		paused, err := svc.CreateSchedule(ctx, acme, ScanNotes, ScheduleInput{Cron: past})
+		if err != nil {
+			t.Fatalf("create disabled with past years: %v", err)
+		}
+		on := true
+		verr = nil
+		if _, err := svc.UpdateSchedule(ctx, acme, ScanNotes, paused.ID, SchedulePatch{Enabled: &on}); !errors.As(err, &verr) ||
+			verr.Field != "enabled" {
+			t.Errorf("enable with past years: got %v, want a ValidationError on enabled", err)
+		}
+		live, err := svc.CreateSchedule(ctx, acme, ScanNotes, ScheduleInput{Cron: "0 3 * * *", Enabled: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		cron := past
+		verr = nil
+		if _, err := svc.UpdateSchedule(ctx, acme, ScanNotes, live.ID, SchedulePatch{Cron: &cron}); !errors.As(err, &verr) ||
+			verr.Field != "cron" {
+			t.Errorf("change an enabled schedule to past years: got %v, want a ValidationError on cron", err)
+		}
+
+		jobs, err := svc.Jobs(ctx, acme)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := jobs[0].Schedules
+		if len(got) != 2 || got[0].ID != paused.ID || got[0].Enabled || got[0].Cron != past ||
+			got[1].ID != live.ID || !got[1].Enabled || got[1].Cron != "0 0 3 * * *" || got[1].NextRunAt.IsZero() {
+			t.Errorf("the failed calls must change nothing: got %+v", got)
+		}
+	})
+}
+
 func TestValidateCronNormalizes(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ in, want string }{

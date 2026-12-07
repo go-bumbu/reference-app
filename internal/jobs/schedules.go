@@ -11,17 +11,29 @@ import (
 
 	"github.com/go-bumbu/tempo/schedule"
 	"github.com/google/uuid"
+	"github.com/reugn/go-quartz/quartz"
 )
 
 // MaxCronLen caps the length of a cron expression.
 const MaxCronLen = 100
+
+// neverFires is the ValidationError message of an enabled schedule whose cron
+// never fires again: every date it names has passed, as with a year field of
+// past years only. The scheduler refuses to register its trigger
+// (quartz.ErrTriggerExpired) and undoes the save, so the create or update
+// changes nothing. A disabled schedule registers no trigger, so it is stored.
+const neverFires = "never fires again, since every date it names has passed"
+
+// cronNeverFires is the message when the cron at fault is the input.
+const cronNeverFires = neverFires + ": change it, or disable the schedule to keep it"
 
 // Schedule runs a job for its tenant whenever Cron fires.
 type Schedule struct {
 	ID  string
 	Job string
 	// Cron is the stored Quartz form (seconds first): 6 fields, or 7 with a
-	// year. A year that has passed never fires.
+	// year. A year that has passed never fires, so a cron whose dates have all
+	// passed is stored only on a disabled schedule.
 	Cron    string
 	Enabled bool
 	// NextRunAt is when it fires next; zero while it is disabled.
@@ -95,6 +107,9 @@ func (s *Service) CreateSchedule(ctx context.Context, a Actor, job string, in Sc
 		return Schedule{}, ErrTooManySchedules
 	}
 	info, err := s.sched.Create(ctx, schedule.Schedule{TaskName: job, Cron: cron, Params: params, Enabled: in.Enabled})
+	if errors.Is(err, quartz.ErrTriggerExpired) {
+		return Schedule{}, &ValidationError{Field: "cron", Msg: cronNeverFires}
+	}
 	if err != nil {
 		return Schedule{}, fmt.Errorf("create schedule: %w", err)
 	}
@@ -133,6 +148,14 @@ func (s *Service) UpdateSchedule(ctx context.Context, a Actor, job, id string, p
 	out, err := s.sched.Update(ctx, upd)
 	if errors.Is(err, schedule.ErrScheduleNotFound) {
 		return Schedule{}, ErrScheduleNotFound
+	}
+	if errors.Is(err, quartz.ErrTriggerExpired) {
+		// the field at fault is the one the patch sets: a new cron, or else
+		// enabled, on a stored cron that never fires again
+		if p.Cron != nil {
+			return Schedule{}, &ValidationError{Field: "cron", Msg: cronNeverFires}
+		}
+		return Schedule{}, &ValidationError{Field: "enabled", Msg: "must be false: the schedule's cron " + neverFires}
 	}
 	if err != nil {
 		return Schedule{}, fmt.Errorf("update schedule: %w", err)

@@ -524,7 +524,9 @@ paths:
       description: >
         Adds a cron schedule that runs the job for the caller's tenant. A
         tenant has at most 5 schedules per job. A fire while the tenant's run
-        of the job is still waiting or running is skipped.
+        of the job is still waiting or running is skipped. An enabled schedule
+        must fire again: a cron whose dates have all passed, such as one whose
+        years have passed, is a 422 unless `enabled` is false.
       requestBody:
         required: true
         content:
@@ -566,7 +568,10 @@ paths:
       summary: Change a job schedule
       description: >
         Changes the cron expression or pauses and resumes a schedule; absent
-        fields are left as they are.
+        fields are left as they are. A schedule left enabled must fire again:
+        a cron whose dates have all passed is a 422, with the pointer `/cron`
+        when the patch sets the cron and `/enabled` when it only enables the
+        schedule; the schedule is left as it was.
       requestBody:
         required: true
         content:
@@ -1273,9 +1278,11 @@ components:
             A 5-field Unix (`min hour dom month dow`) or 6-field Quartz (seconds
             first) cron expression, in the server's time zone. A 7th Quartz field,
             the year, is optional: a number, list or range such as `2030`,
-            `2027,2029` or `2027-2030`. A year that has passed never fires. It
-            may fire at most once a minute: the seconds field of a 6- or 7-field
-            expression must be one number.
+            `2027,2029` or `2027-2030`. A year that has passed never fires, so a
+            cron whose dates have all passed is stored only on a disabled
+            schedule (an enabled one is a 422). It may fire at most once a
+            minute: the seconds field of a 6- or 7-field expression must be one
+            number.
           minLength: 1
           maxLength: 100
           examples: ['0 3 * * *']
