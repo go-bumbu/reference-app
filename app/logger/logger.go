@@ -29,7 +29,8 @@ func GetLogLevel(in string) slog.Level {
 }
 
 // GetDefault returns a logger that writes to stdout at the given level: colored console output on a terminal,
-// JSON with UTC times otherwise.
+// JSON otherwise, with the record time and time attributes in UTC; a time nested in a struct, pointer, slice or map
+// keeps its own zone (see newJSONHandler).
 func GetDefault(level slog.Level) (*slog.Logger, error) {
 	useTty := isatty.IsTerminal(os.Stdout.Fd()) || isatty.IsCygwinTerminal(os.Stdout.Fd())
 
@@ -59,10 +60,12 @@ func GetDefault(level slog.Level) (*slog.Logger, error) {
 	return logger, nil
 }
 
-// newJSONHandler returns a handler that writes JSON records to w at the given level, with every time in UTC and
-// RFC 3339 with nanoseconds: ReplaceAttr turns every time value into that string, whatever its key or group, the
-// record time and a time a slog.LogValuer resolves to included. It formats the string itself, because the JSON
-// handler writes a time.Time whose year is outside [0,9999] as an error instead of the time.
+// newJSONHandler returns a handler that writes JSON records to w at the given level, with the times of attributes in
+// UTC and RFC 3339 with nanoseconds: ReplaceAttr turns every attribute whose value is a time into that string,
+// whatever its key or group, the record time and a time a slog.LogValuer resolves to included. A time nested in a
+// struct, pointer, slice or map value is not an attribute of its own: encoding/json writes it with its own zone. It
+// formats the string itself, because the JSON handler writes a time.Time whose year is outside [0,9999] as an error
+// instead of the time.
 func newJSONHandler(w io.Writer, level slog.Level) slog.Handler {
 	return slog.NewJSONHandler(w, &slog.HandlerOptions{
 		Level: level,

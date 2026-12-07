@@ -48,6 +48,42 @@ func TestJSONHandlerWritesUTCTimes(t *testing.T) {
 	}
 }
 
+// A time nested in a struct, pointer, slice or map value is not a time attribute, so ReplaceAttr never sees it:
+// encoding/json writes it with its own zone, as the GetDefault and newJSONHandler comments say.
+func TestJSONHandlerKeepsTheZoneOfNestedTimes(t *testing.T) {
+	t.Parallel()
+
+	at := time.Date(2026, time.March, 4, 10, 20, 30, 0, time.FixedZone("UTC+2", 2*60*60))
+	const want = "2026-03-04T10:20:30+02:00"
+
+	var buf bytes.Buffer
+	h := newJSONHandler(&buf, slog.LevelInfo)
+
+	r := slog.NewRecord(at, slog.LevelInfo, "hello", 0)
+	r.AddAttrs(
+		slog.Any("struct", struct{ At time.Time }{at}),
+		slog.Any("pointer", &at),
+		slog.Any("slice", []time.Time{at}),
+		slog.Any("map", map[string]time.Time{"at": at}),
+	)
+	if err := h.Handle(t.Context(), r); err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+
+	var got struct {
+		Struct  struct{ At string }
+		Pointer string
+		Slice   []string
+		Map     map[string]string
+	}
+	if err := json.Unmarshal(buf.Bytes(), &got); err != nil {
+		t.Fatalf("unmarshal %q: %v", buf.String(), err)
+	}
+	if got.Struct.At != want || got.Pointer != want || len(got.Slice) != 1 || got.Slice[0] != want || got.Map["at"] != want {
+		t.Errorf("nested times = %s, want each as %q", buf.String(), want)
+	}
+}
+
 // The JSON handler refuses to write a time.Time whose year is outside [0,9999]; such a time must still log as a
 // readable RFC 3339 string.
 func TestJSONHandlerWritesTimesWithYearsOutside0To9999(t *testing.T) {
