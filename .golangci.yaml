@@ -121,4 +121,7 @@ issues:
 output:
   sort-order:
     - file
+    # not dead: revive's issues carry severity "warning" and every other linter's none, so at the same line and column
+    # revive's issue comes after the others; without it the linter name decides and revive comes first
+    - severity
     - linter

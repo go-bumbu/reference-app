@@ -59,9 +59,9 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
   spares the test bodies passed to `forEachDB` (matched by their `forEachDB(t, func(t *testing.T, db *gorm.DB) {` line):
   they are tests, and `t.Helper()` in them would report every failure at the `forEachDB` line. The docs linters:
   `revive`'s default rules `exported` and `package-comments` want a doc comment on every package and every exported name
-  in the module, `internal/` included (a module's exported names are its API); `godot` wants doc comments (its
-  default scope, `declarations`: not inline comments) to end in a period; `misspell` flags common English
-  misspellings. A doc comment is a sentence that starts with the name and says what it does. Initialisms are upper case (`BindIP`,
+  in the module, `internal/` included (a module's exported names are its API); `godot` wants doc comments (its default
+  scope, `declarations`: not inline comments) to end in a period; `misspell` flags common English misspellings. A doc
+  comment is a sentence that starts with the name and says what it does. Initialisms are upper case (`BindIP`,
   `attachAPIV0`); a config field keeps its old key with a `config:"..."` tag. The architecture linter: `depguard` fails
   an import that breaks a layer (a file under `internal/` or `libs/` importing `app/` or `internal/`); the rules, and
   what to change when a module grows subpackages, are in [architecture.md](architecture.md) → "Layering". A `//nolint`
