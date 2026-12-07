@@ -80,6 +80,12 @@ formatters:
         - default
         - localmodule
 
+issues:
+  # 0 = no limit: list every issue. The defaults (3 same-text issues, 50 per linter) hide the rest, and every
+  # formatter issue has the same text, so a run could show 3 gci files and none of the gofumpt ones.
+  max-same-issues: 0
+  max-issues-per-linter: 0
+
 output:
   sort-order:
     - file
