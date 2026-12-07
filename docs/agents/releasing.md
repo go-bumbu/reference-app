@@ -16,9 +16,10 @@ the gates a change must pass first are in [testing.md](testing.md).
   the day's vulnerability database, and runs before any tag is deleted or created, so a new CVE never leaves the old
   tag deleted. It needs the network, as the push does; there is no switch to skip it: upgrade to the fixed version
   it names. The `fuzz` workflow runs on a schedule and on demand and is no release gate ([testing.md](testing.md),
-  Fuzzing); the daily `vuln` workflow runs `make vuln` between releases. It deletes and re-pushes an existing tag of the same name — never re-tag a version that has been
-  published. Deleting a tag that does not exist is not an error, but `make tag` fails when the final push fails
-  (network, auth, a protected tag): the remote tag may already be deleted by then, so fix the cause and run it again.
+  Fuzzing); the daily `vuln` workflow runs `make vuln` between releases. `make tag` deletes and re-pushes an existing
+  tag of the same name — never re-tag a version that has been published. Deleting a tag that does not exist is not an
+  error, but `make tag` fails when the final push fails (network, auth, a protected tag): the remote tag may already
+  be deleted by then, so fix the cause and run it again.
 - Never tag or push on your own; releasing is the maintainer's call.
 
 ## What the tag publishes (`.github/workflows/release.yml`)
