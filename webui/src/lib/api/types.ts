@@ -65,7 +65,8 @@ export interface Job {
     schedules: JobSchedule[]
 }
 
-// A cron schedule of a job; cron is the stored 6-field form (seconds first).
+// A cron schedule of a job; cron is the stored Quartz form (seconds first): 6 fields,
+// or 7 with a year.
 export interface JobSchedule {
     id: string
     cron: string

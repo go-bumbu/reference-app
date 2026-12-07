@@ -20,7 +20,8 @@ type Job struct {
 // JobSchedule runs a job for the caller's tenant whenever Cron fires.
 type JobSchedule struct {
 	ID string `json:"id"`
-	// Cron is the stored 6-field form (seconds first).
+	// Cron is the stored Quartz form (seconds first): 6 fields, or 7 with a
+	// year. A year that has passed never fires.
 	Cron    string `json:"cron"`
 	Enabled bool   `json:"enabled"`
 	// NextRunAt is nil while the schedule is disabled.

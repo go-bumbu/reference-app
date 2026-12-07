@@ -1244,8 +1244,9 @@ components:
         cron:
           type: string
           description: >
-            The cron expression in its stored 6-field form (seconds first): a
-            5-field `0 3 * * *` is stored as `0 0 3 * * *`.
+            The cron expression in its stored Quartz form (seconds first): 6
+            fields, or 7 when it has a year. A 5-field `0 3 * * *` is stored as
+            `0 0 3 * * *`; a 6- or 7-field one as given, with single spaces.
           examples: ['0 0 3 * * *']
         enabled:
           type: boolean
@@ -1270,9 +1271,11 @@ components:
           type: string
           description: >
             A 5-field Unix (`min hour dom month dow`) or 6-field Quartz (seconds
-            first) cron expression, in the server's time zone. It may fire at
-            most once a minute: the seconds field of a 6-field expression must be
-            one number.
+            first) cron expression, in the server's time zone. A 7th Quartz field,
+            the year, is optional: a number, list or range such as `2030`,
+            `2027,2029` or `2027-2030`. A year that has passed never fires. It
+            may fire at most once a minute: the seconds field of a 6- or 7-field
+            expression must be one number.
           minLength: 1
           maxLength: 100
           examples: ['0 3 * * *']

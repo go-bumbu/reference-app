@@ -509,7 +509,7 @@ func TestScheduleValidation(t *testing.T) {
 	forEachDB(t, func(t *testing.T, db *gorm.DB) {
 		svc := newService(t, db, Cfg{})
 		ctx := context.Background()
-		for _, cron := range []string{"", "  ", "not a cron", "* * * * * *", "*/10 * * * * *", strings.Repeat("1", MaxCronLen+1)} {
+		for _, cron := range []string{"", "  ", "not a cron", "* * * * * *", "*/10 * * * * *", "* * * * * * 2030", strings.Repeat("1", MaxCronLen+1)} {
 			var verr *ValidationError
 			if _, err := svc.CreateSchedule(ctx, acme, ScanNotes, ScheduleInput{Cron: cron}); !errors.As(err, &verr) || verr.Field != "cron" {
 				t.Errorf("create with cron %q: got %v, want a ValidationError on cron", cron, err)
@@ -548,6 +548,10 @@ func TestValidateCronNormalizes(t *testing.T) {
 		{in: "30 0  9 * * MON-FRI", want: "30 0 9 * * MON-FRI"},
 		{in: "30\t0 9 * * MON-FRI", want: "30 0 9 * * MON-FRI"},
 		{in: "30 0 9\u00a0* * MON-FRI", want: "30 0 9 * * MON-FRI"},
+		// the optional 7th field, the year, is kept, past years too
+		{in: "0 0 3 * * * 2030", want: "0 0 3 * * * 2030"},
+		{in: "0 0 3 * *  ?  2027-2030", want: "0 0 3 * * ? 2027-2030"},
+		{in: "0 0 3 * * * 2020", want: "0 0 3 * * * 2020"},
 	} {
 		got, err := validateCron(tc.in)
 		if err != nil || got != tc.want {
