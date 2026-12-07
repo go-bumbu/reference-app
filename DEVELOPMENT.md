@@ -89,8 +89,9 @@ Tool versions are pinned in one place, shared by local make and CI:
 - **Node**: `webui/.nvmrc`, which the workflows' setup-node reads through `node-version-file`.
 - **Go**: the `toolchain` line of `go.mod`, which the workflows' setup-go reads through `go-version-file` and
   `make vuln` runs govulncheck with (that toolchain's `bin/` first on `PATH`, `GOROOT` set to its root), so CI, the
-  release and the scan use one Go. Bump it with `go mod edit -toolchain=go1.x.y`, the one edit. The `go` line is the
-  floor consumers need, held by `make go-floor-check`.
+  release and the scan use one Go. When `go.mod` has no `toolchain` line, setup-go and `make vuln` both fall back to
+  its `go` line (`make vuln` scans `go1.26.0` for a `go 1.26` line). Bump it with `go mod edit -toolchain=go1.x.y`,
+  the one edit. The `go` line is the floor consumers need, held by `make go-floor-check`.
 
 `make print-VAR` prints any of these, for example `make -s print-GORELEASER` prints the path of the pinned goreleaser.
 CI runs the same `make tools` and make targets, so it never carries a tool version of its own.

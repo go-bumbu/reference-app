@@ -180,7 +180,8 @@ vuln: ## report vulnerabilities the code reaches with govulncheck, per release p
 	if [ -z "$$toolchain" ]; then \
 		go_line=$$(printf '%s\n' "$$mod_json" | awk -F'"' '$$2 == "Go" { print $$4 }'); \
 		if [ -z "$$go_line" ]; then \
-			echo "❌ go.mod has neither a toolchain line nor a go line: add the Go the release builds with (go mod edit -toolchain=go1.x.y)"; \
+			echo "❌ go.mod has neither a toolchain line nor a go line:" \
+				"add the Go the release builds with (go mod edit -toolchain=go1.x.y)"; \
 			exit 1; \
 		fi; \
 		case $$go_line in *[!0-9.]* | *.*.*) ;; *.*) go_line=$$go_line.0 ;; esac; \
@@ -196,7 +197,10 @@ vuln: ## report vulnerabilities the code reaches with govulncheck, per release p
 			GOOS=$${platform%/*} GOARCH=$${platform#*/} CGO_ENABLED=0 \
 			"$$govulncheck" -show version ./... || failed="$$failed $$platform"; \
 	done; \
-	if [ -n "$$failed" ]; then echo "❌ govulncheck found reachable vulnerabilities, or failed, on:$$failed"; exit 1; fi; \
+	if [ -n "$$failed" ]; then \
+		echo "❌ govulncheck found reachable vulnerabilities, or failed, on:$$failed"; \
+		exit 1; \
+	fi; \
 	echo "✅ govulncheck found no reachable vulnerabilities on $(VULN_PLATFORMS)"
 
 benchmark: ## run go benchmarks
