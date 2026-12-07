@@ -3,7 +3,7 @@
 Releases are built in CI by goreleaser when a `v*.*.*` tag is pushed. This doc covers the mechanics and the traps;
 the gates a change must pass first are in [testing.md](testing.md).
 
-    make tag version="v1.2.3"   # on main with a clean tree; runs make verify, then (re)creates and pushes the tag
+    make tag version="v1.2.3"   # on main with a clean tree; runs make verify and make vuln, then (re)creates and pushes the tag
 
 - `make tag` runs its checks one after the other and stops at the first that fails: the version looks like `v1.2.3`
   (optionally `-rc.1`), you are on `main` (`check-branch`), the tree is clean (`check-git-clean`:
@@ -11,8 +11,12 @@ the gates a change must pass first are in [testing.md](testing.md).
   **`make verify`** runs in full. The `ci` workflow ran `make verify` on every PR that built this `main` (on PRs only,
   not on `main` or tags); `make tag` runs it once more on the exact commit it tags, which needs the local setup of
   `verify` (`make ui-prepare` once). It tags the commit HEAD was when `make tag` started, not a commit made while
-  verify ran. The `fuzz` workflow runs on a schedule and on demand and is no release gate ([testing.md](testing.md),
-  Fuzzing). It deletes and re-pushes an existing tag of the same name — never re-tag a version that has been
+  verify ran. Then **`make vuln`** (govulncheck) runs on it: a known vulnerability in code the module reaches, in a
+  module or the local Go's standard library, stops the tag. It is not in `verify`, whose result must not change with
+  the day's vulnerability database, and runs before any tag is deleted or created, so a new CVE never leaves the old
+  tag deleted. It needs the network, as the push does; there is no switch to skip it: upgrade to the fixed version
+  it names. The `fuzz` workflow runs on a schedule and on demand and is no release gate ([testing.md](testing.md),
+  Fuzzing); the daily `vuln` workflow runs `make vuln` between releases. It deletes and re-pushes an existing tag of the same name — never re-tag a version that has been
   published. Deleting a tag that does not exist is not an error, but `make tag` fails when the final push fails
   (network, auth, a protected tag): the remote tag may already be deleted by then, so fix the cause and run it again.
 - Never tag or push on your own; releasing is the maintainer's call.

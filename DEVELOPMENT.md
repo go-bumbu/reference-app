@@ -15,7 +15,7 @@ how to build another app from this one.
 - curl, tar, and sha256sum or shasum, for `make tools`
 - docker, only for `make test-alldbs`
 
-golangci-lint, goreleaser, shellcheck, typos, zizmor, actionlint, gitleaks, go-licence-detector, go-test-coverage and lefthook need no install: make fetches the pinned versions (see Tools).
+golangci-lint, goreleaser, shellcheck, typos, zizmor, actionlint, gitleaks, govulncheck, go-licence-detector, go-test-coverage and lefthook need no install: make fetches the pinned versions (see Tools).
 
 ## Common tasks
 
@@ -30,6 +30,7 @@ make lint-actions   # actionlint and zizmor on the GitHub workflows of .github/w
 make spell          # typos on docs and code (allowed words in _typos.toml)
 make secrets        # gitleaks on the working tree, untracked files included (config in .gitleaks.toml)
 make secrets-range BASE=main  # gitleaks on the commits BASE..HEAD, as CI does with BASE=HEAD^1 on the PR merge commit
+make vuln           # govulncheck: known vulnerabilities the code reaches (not in verify; daily in CI, and in make tag)
 make tools          # download the pinned tools into bin/
 make spec-lint      # lint the OpenAPI spec with spectral
 make ui-test        # web UI type check and unit tests
@@ -77,7 +78,7 @@ Tool versions are pinned in one place, shared by local make and CI:
   zizmor publish no checksums file, so their sha256 per platform is pinned in `SHELLCHECK_SHA256_<os>_<arch>`,
   `TYPOS_SHA256_<os>_<arch>` and `ZIZMOR_SHA256_<os>_<arch>`: update those together with the version, from the
   digests GitHub lists for the release assets.
-- **Go tools** (actionlint, gitleaks, go-licence-detector, go-test-coverage, lefthook): `tools/go.mod`, a separate module, run through `go tool -modfile=tools/go.mod`.
+- **Go tools** (actionlint, gitleaks, govulncheck, go-licence-detector, go-test-coverage, lefthook): `tools/go.mod`, a separate module, run through `go tool -modfile=tools/go.mod`.
   Bump with `go -C tools get -tool <module>@<version>` and `go -C tools mod tidy`. Never run
   `go mod tidy -modfile=tools/go.mod` (or `go get -modfile=...`) from the root: it acts on the main module.
   `make tidy-check` (part of `make verify`) fails when `go.mod` or `tools/go.mod` is not tidy.
@@ -126,11 +127,11 @@ Try the whole release locally without publishing:
 Releases are built in CI by goreleaser, triggered by pushing a `v*.*.*` tag:
 
 ```sh
-make tag version="v1.2.3"   # on main with a clean tree; runs make verify, then (re)creates and pushes the tag
+make tag version="v1.2.3"   # on main with a clean tree; runs make verify and make vuln, then (re)creates and pushes the tag
 ```
 
-`make tag` checks the version format, that you are on `main` and that the tree is clean, then runs `make verify` on
-the commit it tags, and tags only when every check passed. `main` only receives merged PRs, which the `ci` workflow
+`make tag` checks the version format, that you are on `main` and that the tree is clean, then runs `make verify` and
+`make vuln` on the commit it tags, and tags only when every check passed. `main` only receives merged PRs, which the `ci` workflow
 (`make verify`) already gated; this runs the same gates once more on the commit that becomes the release.
 On the tag, `.github/workflows/release.yml` builds the zips, debs and container image with goreleaser. What each
 artifact contains, and the traps, are in [docs/agents/releasing.md](docs/agents/releasing.md).

@@ -148,6 +148,16 @@ secrets-range: ## scan the commits BASE..HEAD for secrets with gitleaks (BASE=<c
 	@$(GO_TOOL) gitleaks git . --config=.gitleaks.toml --no-banner --redact --verbose --log-opts="--remerge-diff $(BASE)..HEAD"
 	@echo "✅ gitleaks found no secrets in the commits $(BASE)..HEAD"
 
+# govulncheck (https://go.dev/doc/security/vuln) is pinned in tools/go.mod. It checks ./... against the Go vulnerability
+# database and fails only on a vulnerability the code can reach through its call graph, in a module or in the standard
+# library of the Go that runs it; one in a package the code never calls is only counted. Not part of verify: the
+# database changes over time, so the same commit can pass today and fail tomorrow. .github/workflows/vuln.yml runs it
+# daily, and make tag runs it before it changes any tag. It needs the network to read the database.
+.PHONY: vuln
+vuln: ## report known vulnerabilities the code reaches with govulncheck (not in verify: the database changes daily)
+	@$(GO_TOOL) govulncheck ./...
+	@echo "✅ govulncheck found no reachable vulnerabilities"
+
 benchmark: ## run go benchmarks
 	@go test -run=^$$ -bench=. ./...
 
@@ -415,20 +425,21 @@ check-git-clean: # check the git tree is clean: no staged, unstaged or untracked
 	fi
 
 # Runs the checks one after the other, the cheap ones first, and stops at the first that fails: the version format,
-# check-branch, check-git-clean, then the whole verify. They are recipe lines, not prerequisites, which make -j could
-# run in parallel. TAG_SHA is HEAD when make reads the Makefile, before verify starts, and the tag points at it, so a
+# check-branch, check-git-clean, the whole verify, then vuln, before any tag is deleted or created, so a new CVE never
+# leaves the old tag deleted. They are recipe lines, not prerequisites, which make -j could run in parallel. TAG_SHA is HEAD when make reads the Makefile, before verify starts, and the tag points at it, so a
 # commit made during a long verify is never tagged unverified. A simply expanded target-specific variable, so make -n
 # only prints the tag command, with the SHA in it. Deleting the old tag, locally and on origin, may fail because there
 # is none, so those failures are ignored; the final push may not fail silently: by then the remote tag may already be
 # deleted, so a network, auth or protected-tag failure fails make tag.
 tag: TAG_SHA := $(shell git rev-parse --verify HEAD)
-tag: ## verify HEAD, then create and push the git tag that publishes a new release (main, clean tree)
+tag: ## run verify and vuln on HEAD, then create and push the git tag that publishes a new release (main, clean tree)
 	@[ "${version}" ] || ( echo ">> version is not set, usage: make tag version=\"v1.2.3\" "; exit 1 )
 	@echo "$(version)" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$$' || ( echo ">> version \"$(version)\" must look like v1.2.3 (leading v): release.yml only publishes v*.*.* tags"; exit 1 )
 	@[ -n "$(TAG_SHA)" ] || ( echo "❌ could not read the HEAD commit"; exit 1 )
 	@$(MAKE) --no-print-directory check-branch
 	@$(MAKE) --no-print-directory check-git-clean
 	@$(MAKE) --no-print-directory verify
+	@$(MAKE) --no-print-directory vuln
 	@git tag -d $(version) || true
 	@git tag -a $(version) $(TAG_SHA) -m "Release version: $(version)"
 	@git push --delete origin $(version) || true

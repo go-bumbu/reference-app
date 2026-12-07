@@ -17,6 +17,7 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
 | `make spell` | typos with the pinned release binary `bin/typos-$(TYPOS_VERSION)` (`make tools`) on every file git does not ignore, dotfiles included: docs, comments, strings and identifiers. `_typos.toml` holds the exclusions (`go.sum`, `webui/package-lock.json`, `**/testdata/fuzz/**`, `TODO.md`) and the allowed words: add a false positive there with a comment, fix a real typo |
 | `make secrets` | gitleaks (pinned in `tools/go.mod`) on the working tree, `gitleaks dir .` with `.gitleaks.toml`: the default rules, plus an allowlist of the gitignored build, tool, dependency, coverage and local data paths only, mirroring `.gitignore` (`bin`, `webui/node_modules`, `webui/dist`, `dist`, `app/spa/files/ui`, `zarf/appData`, `data`, `carbon.db`, every `testdbs_sqlite` dir, `coverage.out`, `cover.out`, `cover.html`). Every other file is scanned, untracked ones included, so a new file fails before it is committed. `--redact` keeps a found secret out of the output. No allowlist for test files: make a test key at runtime, and mark a literal that cannot be avoided with a `gitleaks:allow` comment on its line |
 | `make secrets-range` | gitleaks on the commits `BASE..HEAD` (`gitleaks git --log-opts`, same config): `make secrets-range BASE=<commit>`. CI runs it with `BASE=HEAD^1`, the first parent of the PR's merge commit (the tip of the branch the PR merges into), so the range is the PR's commits plus the merge commit and a secret added and removed again inside a branch fails too. `--remerge-diff` (git 2.36+) scans a merge commit's change against git's automatic merge, so a secret added while resolving a conflict fails as well. Not in `verify`, which has no base to compare with; a `BASE` that is not a local commit fails |
+| `make vuln` | govulncheck (pinned in `tools/go.mod`) on `./...`: fails on a known vulnerability of the Go vulnerability database that the code reaches through its call graph, in a module or in the standard library of the Go that runs it (so a newer local Go patch release can change the result); one in a package the code never calls is only counted. Needs the network. Not in `verify`: the database changes over time, so the same commit can pass today and fail tomorrow. `.github/workflows/vuln.yml` runs it daily and on demand, and `make tag` runs it after `verify`, before it changes any tag ([releasing.md](releasing.md)). Fix a finding by upgrading the module (or Go) to its fixed version |
 | `make spec-lint` | spectral on `docs/openapi/api-v0.yaml` with `.spectral.yaml`, failing on warnings |
 | `make ui-test` | `vue-tsc --noEmit` + `vitest run` in `webui/` |
 | `make ui-build` | `npm run build` in `webui/`: the production build, into the gitignored `webui/dist`; it leaves the embedded UI (`app/spa/files/ui`) alone and does not reinstall `node_modules`, so run `make ui-prepare` first. `make package-ui` (the release build) is not part of `verify` |
@@ -25,7 +26,7 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
 | `make go-floor-check` | fails when the `go` line of `go.mod` (`go mod edit -json`) is above `GO_FLOOR` (1.26.0), compared with `sort -V`: `go get` raises it silently and every consumer inherits it; raise `GO_FLOOR` on purpose. It also fails when `go.mod` has no `go` line: the empty version would sort below `GO_FLOOR` and pass. It does not check `tools/go.mod`: keep that `go` line at or below the one of `go.mod` (the Go CI installs), and give it no `toolchain` line, or CI downloads a newer Go |
 | `make check` | the fast gates `CHECK_TARGETS`: `tidy-check` + `lint` + `test` (with `-race`); runs every one, then fails if any failed. No `fmt` step: `lint` fails on unformatted code, and `make fmt` fixes it. The pre-commit hook of `lefthook.yml` runs it (on the working tree, not only the staged content; it stashes nothing) |
 | `make hooks` | `lefthook install` with lefthook pinned in `tools/go.mod`: installs the hooks of `lefthook.yml` into `.git/hooks`. Plain install: it refuses when git's `core.hooksPath` is set, and never passes `--force` or `--reset-hooks-path`, which would change the developer's git setup ([DEVELOPMENT.md](../../DEVELOPMENT.md) → "Git hooks"). `lefthook run pre-commit` runs the hook without committing. Not a gate |
-| `make verify` | every gate, `VERIFY_TARGETS`: `mod-verify` + `go-floor-check` + the `CHECK_TARGETS` + `license-check` + `lint-sh` + `lint-actions` + `spell` + `secrets` + `coverage` + `spec-lint` + `ui-test` + `ui-build`; runs every check, then fails if any failed. It does not call `check`, so the tests run once; `coverage` comes after `test`, whose profile it reads. Benchmarks and fuzzing are not part of it, run `make benchmark` / `make fuzz` |
+| `make verify` | every gate, `VERIFY_TARGETS`: `mod-verify` + `go-floor-check` + the `CHECK_TARGETS` + `license-check` + `lint-sh` + `lint-actions` + `spell` + `secrets` + `coverage` + `spec-lint` + `ui-test` + `ui-build`; runs every check, then fails if any failed. It does not call `check`, so the tests run once; `coverage` comes after `test`, whose profile it reads. Benchmarks, fuzzing and `vuln` are not part of it, run `make benchmark` / `make fuzz` / `make vuln` |
 | `make fuzz` | every fuzz target (`go test -list '^Fuzz' ./...`) for `FUZZTIME` (10s) each; random, so not a gate and not in `verify` |
 
 **Before calling work done run `make verify`, plus `make test-alldbs` when a store or migration changed.**
@@ -92,12 +93,12 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
 ## CI vs local
 
 CI (`.github/workflows/ci.yml`, the `ci / verify` check) runs on every PR, and only on PRs (a merge to `main` is
-not re-checked; it already passed as a PR). `make tag` runs `make verify` locally on the commit it tags, before it
-creates the tag ([releasing.md](releasing.md)); the pre-commit hook runs the shorter `make check`. Its one job sets up Go (`go-version-file: go.mod`) and Node
+not re-checked; it already passed as a PR). `make tag` runs `make verify` and `make vuln` locally on the commit it
+tags, before it creates the tag ([releasing.md](releasing.md)); the pre-commit hook runs the shorter `make check`. Its one job sets up Go (`go-version-file: go.mod`) and Node
 (`node-version-file: webui/.nvmrc`), then runs `make tools`, `make ui-prepare`, `make verify` and, also after a
 failing verify, `make secrets-range BASE=HEAD^1` (HEAD is the PR's merge commit, HEAD^1 the base branch tip it
 merges into), which needs the checkout's whole history (`fetch-depth: 0`).
-`secrets-range` is the one check outside `verify`, since only a PR has a base to compare with; run it locally with
+`secrets-range` is the one PR check outside `verify`, since only a PR has a base to compare with; run it locally with
 `BASE=main`. Every `run:` step that runs a check is a make target, with no tool action and no install step of its own,
 so CI runs exactly the local checks with the pins of the `Makefile`, `tools/go.mod` and `webui/.nvmrc`. Two steps that
 are not make targets run no check. One reads a pin through make: it echoes `make -s print-GOLANGCI_LINT_VERSION` into
@@ -105,7 +106,9 @@ are not make targets run no check. One reads a pin through make: it echoes `make
 which turns the issues `make lint` prints into inline PR annotations. CI also caches `~/.cache/golangci-lint`, keyed on
 that pin and the `go.sum` hash. A target added to `verify` reaches CI without a workflow change; never add a CI-only
 check. CI does not run the benchmarks, `make package-ui` or Postgres (`make test-alldbs` stays local, known debt).
-`fuzz.yml` runs `make fuzz` on a schedule, not on PRs (see Fuzzing above). Every workflow pins each action `uses:` to
+`fuzz.yml` runs `make fuzz` on a schedule, not on PRs (see Fuzzing above). `vuln.yml` runs `make vuln` daily and on
+demand, with the Go of `go.mod` and `contents: read`; a failed run is reported by GitHub's default notification for
+scheduled runs, and opens no issue. Every workflow pins each action `uses:` to
 a full commit SHA with its version in a comment, checks out with `persist-credentials: false`, and grants write
 permissions per job (`release.yml`), never for the whole workflow. `make lint-actions` (zizmor) fails on an action
 `uses:` that is not pinned to a SHA (it does not check image refs: `docker://`, `container:`, `services:`; none are

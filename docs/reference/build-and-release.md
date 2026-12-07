@@ -2,7 +2,7 @@
 
 How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webui/.nvmrc`, `.golangci.yaml`,
 `.spectral.yaml`, `_typos.toml`, `.gitleaks.toml`, `.testcoverage.yml`, `lefthook.yml`, `zarf/allowedLicenses.json`,
-`.github/workflows/{ci,release,fuzz}.yml`, `.github/golangci-lint-matcher.json`, both `.goreleaser*.yaml` files and
+`.github/workflows/{ci,release,fuzz,vuln}.yml`, `.github/golangci-lint-matcher.json`, both `.goreleaser*.yaml` files and
 `zarf/{packaging,docker}/`. Then apply the renames in [README.md](README.md). Background:
 [../agents/testing.md](../agents/testing.md) and [../agents/releasing.md](../agents/releasing.md).
 
@@ -18,6 +18,7 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webu
 | `make spell` | typos, pinned by `TYPOS_VERSION`, on every file git does not ignore; exclusions and allowed words in `_typos.toml` |
 | `make secrets` | gitleaks (pinned in `tools/go.mod`) on the working tree, untracked files included (`gitleaks dir .`); `.gitleaks.toml` extends the default rules and allowlists only the gitignored build, dependency and local data paths |
 | `make secrets-range` | gitleaks on the commits `BASE..HEAD` (`BASE=<commit>`), merge commits through `--remerge-diff`: CI runs it with `BASE=HEAD^1` on the PR's merge commit, so a secret added and removed again inside a branch fails; not part of `verify`, which has no base |
+| `make vuln` | govulncheck (pinned in `tools/go.mod`) on `./...`: fails on a known vulnerability the code reaches, in a module or the standard library; not part of `verify`, since the database changes over time, but run daily by `vuln.yml` and by `make tag` before it changes any tag |
 | `make spec-lint` | spectral on the OpenAPI spec |
 | `make ui-test` | `vue-tsc` + Vitest |
 | `make ui-build` | `npm run build` into the gitignored `webui/dist`, after `make ui-prepare`; catches a broken production build without touching the embedded UI |
@@ -60,7 +61,7 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webu
   checksums file, so their sha256 per platform is pinned next to the version (`SHELLCHECK_SHA256_<os>_<arch>`,
   `TYPOS_SHA256_<os>_<arch>`, `ZIZMOR_SHA256_<os>_<arch>`): update those with the version. `make print-VAR` prints a pin
   or path for CI. Add `/bin/` to your `.gitignore`: `make tag` and goreleaser refuse a dirty tree. Go tools (actionlint,
-  gitleaks, go-licence-detector, go-test-coverage, lefthook) go in `tools/go.mod`, spectral's version in `SPECTRAL_VERSION` (run through
+  gitleaks, govulncheck, go-licence-detector, go-test-coverage, lefthook) go in `tools/go.mod`, spectral's version in `SPECTRAL_VERSION` (run through
   npx), and Node's in `webui/.nvmrc`, which setup-node reads through `node-version-file`. The workflows hold no tool
   version of their own: they run `make tools` and the make targets.
 - `verify` runs every target, collects the failures and fails at the end, so one run reports all of them. `check`
@@ -78,8 +79,8 @@ The path from a change to a published release:
 1. **Open a PR.** The `ci` workflow runs `make verify` on it. Run `make verify` locally first: it is the same run.
 2. **Merge.** Squash-merge once every check is green. `main` gets no CI run of its own. It only receives merged
    PRs, so a green PR stands in for a green `main`.
-3. **Tag.** `make tag version="vX.Y.Z"` on an up-to-date `main` runs `make verify`, then creates and pushes an
-   annotated tag on the commit it verified.
+3. **Tag.** `make tag version="vX.Y.Z"` on an up-to-date `main` runs `make verify` and `make vuln`, then creates
+   and pushes an annotated tag on the commit it verified.
 4. **Release.** The tag starts `release.yml`, which builds and publishes with goreleaser. It runs no tests,
    because the PRs that built this `main` already did, and `make tag` verified the tagged commit.
 
@@ -91,7 +92,7 @@ stands in for a green `main` while nothing reaches `main` without a PR, so set t
   can break `main` together, and nothing notices until the next PR runs.
 - Keep `make tag`'s guards. It refuses with a version outside `vX.Y.Z[-pre]` (because `release.yml` only fires on
   `v*.*.*` tags), off `main`, or with a dirty tree (untracked files included), in that order, the cheap checks
-  first, and then runs `verify`. They are recipe lines, not prerequisites, which `make -j` could run in parallel. It
+  first, and then runs `verify` and `vuln`, both before any tag is deleted or created. They are recipe lines, not prerequisites, which `make -j` could run in parallel. It
   reads HEAD's SHA into a target-specific `TAG_SHA :=` before `verify` starts and tags that SHA, so a commit made
   during a long `verify` is never tagged unverified.
 
@@ -115,6 +116,10 @@ stands in for a green `main` while nothing reaches `main` without a PR, so set t
   It caches `$(go env GOCACHE)/fuzz` between runs, also after a failing run, so fuzzing resumes instead of restarting
   from the seeds, and on a failure uploads the new `testdata/fuzz` files as an artifact. A human commits that input
   with its fix, so the workflow needs only `contents: read`.
+- `vuln.yml` (daily and `workflow_dispatch`, never on PRs): `make vuln` with the Go of `go.mod`. Not a PR gate,
+  because the vulnerability database changes over time and a gate must give a commit the same result every day.
+  A failed run is reported by GitHub's default notification for scheduled runs and opens no issue, so the workflow
+  needs only `contents: read`.
 - Every `run:` step of `ci.yml` that runs a check is a make target, with the same pinned tools as a local run, and
   no step uses a tool action (such as golangci-lint-action or gitleaks-action, which needs a paid license for an
   organisation) or an install step of its own, so CI and local cannot drift. Keep it that way: a tool version or a
