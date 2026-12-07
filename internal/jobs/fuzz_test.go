@@ -7,7 +7,8 @@ import (
 
 // FuzzValidateCron feeds validateCron cron expressions it was not written for.
 // It must not panic, and the normalized form it returns, the one stored, must
-// validate again to itself, so a stored schedule survives a later update.
+// have one space between fields and validate again to itself, so a stored
+// schedule survives a later update.
 //
 // `make test` runs the seeds below and testdata/fuzz/FuzzValidateCron;
 // `make fuzz` explores further.
@@ -29,6 +30,9 @@ func FuzzValidateCron(f *testing.F) {
 		cron, err := validateCron(expr)
 		if err != nil {
 			return
+		}
+		if single := strings.Join(strings.Fields(cron), " "); cron != single {
+			t.Fatalf("validateCron(%q) = %q, want one space between fields: %q", expr, cron, single)
 		}
 		again, err := validateCron(cron)
 		if err != nil {

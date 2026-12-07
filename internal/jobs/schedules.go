@@ -225,8 +225,11 @@ func validateCron(expr string) (string, error) {
 	case utf8.RuneCountInString(expr) > MaxCronLen:
 		return "", &ValidationError{Field: "cron", Msg: fmt.Sprintf("must be at most %d characters", MaxCronLen)}
 	}
-	// One space between fields: the quartz parser splits a 6-field expression
-	// on single spaces only, and NormalizeCron rejoins only a 5-field one.
+	// One space between fields, so the stored form has no runs of whitespace.
+	// NormalizeCron rejoins only a 5-field expression, and the quartz parser
+	// collapses only runs of space, \t, \n, \f and \r: before this, it stored a
+	// 6-field one with its double spaces and rejected one separated by \v, NBSP
+	// or another Unicode space.
 	expr = strings.Join(strings.Fields(expr), " ")
 	if err := schedule.ValidateCron(expr); err != nil {
 		return "", &ValidationError{Field: "cron", Msg: err.Error()}

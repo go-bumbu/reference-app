@@ -547,7 +547,7 @@ func TestValidateCronNormalizes(t *testing.T) {
 		{in: "30 0 9 * * MON-FRI", want: "30 0 9 * * MON-FRI"},
 		{in: "30 0  9 * * MON-FRI", want: "30 0 9 * * MON-FRI"},
 		{in: "30\t0 9 * * MON-FRI", want: "30 0 9 * * MON-FRI"},
-		{in: "30 0 9 * * MON-FRI", want: "30 0 9 * * MON-FRI"},
+		{in: "30 0 9\u00a0* * MON-FRI", want: "30 0 9 * * MON-FRI"},
 	} {
 		got, err := validateCron(tc.in)
 		if err != nil || got != tc.want {
