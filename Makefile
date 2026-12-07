@@ -82,10 +82,12 @@ fmt: $(GOLANGCI_LINT) ## format the go code in place (gofumpt and gci, the forma
 
 # shellcheck (https://github.com/koalaman/shellcheck) is the pinned release binary of bin/, fetched on first use. It
 # checks the committed *.sh files only: the shell of workflow run: blocks is left to actionlint (which runs shellcheck on
-# them; planned in TODO.md), and Makefile recipes are not checked.
+# them; planned in TODO.md), and Makefile recipes are not checked. The list is read first, so a failing git ls-files
+# fails the target instead of checking nothing; one path per line (core.quotePath=false keeps non-ASCII names as is).
 .PHONY: lint-sh
 lint-sh: $(SHELLCHECK) ## run shellcheck on every committed shell script
-	@git ls-files -z '*.sh' | xargs -0 -r $(SHELLCHECK)
+	@list=$$(git -c core.quotePath=false ls-files '*.sh') || exit 1; \
+	if [ -n "$$list" ]; then printf '%s\n' "$$list" | tr '\n' '\0' | xargs -0 $(SHELLCHECK); fi
 	@echo "✅ shellcheck found no issues"
 
 # typos (https://github.com/crate-ci/typos) is the pinned release binary of bin/, fetched on first use. It walks the
