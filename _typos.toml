@@ -5,14 +5,14 @@
 # Check dotfiles too (.github/workflows, .golangci.yaml, ...), but not the git directory.
 ignore-hidden = false
 extend-exclude = [
-  "/.git/",
+  ".git/",
   # generated checksums and lock files
   "go.sum",
   "webui/package-lock.json",
   # fuzz corpus: inputs are deliberately odd
   "**/testdata/fuzz/**",
   # the user's task list, edited by hand only
-  "/TODO.md",
+  "TODO.md",
 ]
 
 [default]
