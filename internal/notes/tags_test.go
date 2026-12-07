@@ -700,7 +700,7 @@ func TestConcurrentCreateOfOneName(t *testing.T) {
 	for _, target := range testdbs.DBs() {
 		if target.DbType() == "postgres" {
 			t.Run(target.DbType(), func(t *testing.T) {
-				concurrentCreateOfOneName(t, target.ConnDbName(t.Name()))
+				concurrentCreateOfOneName(t, target.ConnDbName(freshDBName(t)))
 			})
 		}
 	}

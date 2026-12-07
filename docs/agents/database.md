@@ -112,6 +112,6 @@ migration tool is chosen. Nothing in `TODO.md` picks one yet — ask before intr
 Module tests run on every database via [go-bumbu/testdbs](https://github.com/go-bumbu/testdbs): `TestMain` registers
 `SqliteNoCgo` always and Postgres (in docker) only under `TESTDBS_ALL=1` (`make test-alldbs`); `forEachDB` gives
 each subtest a fresh database. testdbs hands back the same database for the same name, so the `forEachDB` of
-`internal/jobs` puts a sequence number before the test name and `go test -count=N` gets a fresh one per run; the
-`forEachDB` of `internal/notes` and `internal/tenants` name it after the test alone, so a run again reuses the
-database of the earlier one (`internal/notes` fails with `-count=2`). `app/` tests use one SQLite file in `t.TempDir()`.
+`internal/jobs` and `internal/notes` puts a sequence number before the test name and `go test -count=N` gets a fresh
+one per run; the `forEachDB` of `internal/tenants` names it after the test alone, so a run again reuses the database
+of the earlier one (its tests pass with `-count=N` all the same). `app/` tests use one SQLite file in `t.TempDir()`.
