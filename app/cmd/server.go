@@ -13,6 +13,11 @@ import (
 	"github.com/go-bumbu/db/gormdb/sqlite"
 	"github.com/go-bumbu/http/middleware"
 	"github.com/go-bumbu/http/middleware/metrics"
+	"github.com/go-bumbu/userauth/service/pat"
+	"github.com/spf13/cobra"
+	"gorm.io/gorm"
+	gormlogger "gorm.io/gorm/logger"
+
 	"github.com/go-bumbu/reference-app/app/logger"
 	"github.com/go-bumbu/reference-app/app/metainfo"
 	"github.com/go-bumbu/reference-app/app/router"
@@ -20,10 +25,6 @@ import (
 	"github.com/go-bumbu/reference-app/internal/jobs"
 	"github.com/go-bumbu/reference-app/internal/notes"
 	"github.com/go-bumbu/reference-app/internal/tenants"
-	"github.com/go-bumbu/userauth/service/pat"
-	"github.com/spf13/cobra"
-	"gorm.io/gorm"
-	gormlogger "gorm.io/gorm/logger"
 )
 
 func serverCmd() *cobra.Command {

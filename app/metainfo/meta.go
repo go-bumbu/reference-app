@@ -6,6 +6,8 @@ func init() {
 	}
 }
 
-var Version = "dev-build"
-var BuildTime = ""
-var ShaVer = "undefined"
+var (
+	Version   = "dev-build"
+	BuildTime = ""
+	ShaVer    = "undefined"
+)

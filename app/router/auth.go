@@ -10,9 +10,10 @@ import (
 	"strings"
 
 	"github.com/go-bumbu/http/problemjson"
+	"github.com/go-bumbu/userauth/auth/headerauth"
+
 	"github.com/go-bumbu/reference-app/app/reqctx"
 	"github.com/go-bumbu/reference-app/internal/tenants"
-	"github.com/go-bumbu/userauth/auth/headerauth"
 )
 
 // Auth methods. Authentication (who the caller is) is delegated: the app never

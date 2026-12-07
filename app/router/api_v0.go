@@ -6,9 +6,10 @@ import (
 	"strings"
 
 	"github.com/go-bumbu/http/problemjson"
+	"github.com/gorilla/mux"
+
 	"github.com/go-bumbu/reference-app/app/router/handlers"
 	"github.com/go-bumbu/reference-app/libs/keyscope"
-	"github.com/gorilla/mux"
 )
 
 // apiV0MountPrefix is the base of the API; it matches the `servers` entry of

@@ -9,10 +9,11 @@ import (
 
 	"github.com/go-bumbu/db/gormdb/gormdbtest"
 	"github.com/go-bumbu/db/gormdb/sqlite"
-	"github.com/go-bumbu/reference-app/app/router"
-	"github.com/go-bumbu/reference-app/internal/tenants"
 	"github.com/go-bumbu/userauth"
 	"github.com/go-bumbu/userauth/service/pat"
+
+	"github.com/go-bumbu/reference-app/app/router"
+	"github.com/go-bumbu/reference-app/internal/tenants"
 )
 
 func TestNewAPIKeysOnlyBehindTheProxy(t *testing.T) {

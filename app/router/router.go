@@ -15,9 +15,10 @@ import (
 	"net/netip"
 
 	"github.com/go-bumbu/http/middleware"
+	"github.com/gorilla/mux"
+
 	"github.com/go-bumbu/reference-app/app/router/handlers"
 	"github.com/go-bumbu/reference-app/libs/keyscope"
-	"github.com/gorilla/mux"
 )
 
 // Cfg holds the dependencies of the main application handler.

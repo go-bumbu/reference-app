@@ -133,8 +133,10 @@ func TestCreateTagValidation(t *testing.T) {
 			{name: "name too long", in: TagInput{Name: strings.Repeat("a", MaxTagNameLen+1)}, wantField: "name"},
 			{name: "missing parent", in: TagInput{Name: "x", ParentID: 99999}, wantField: "parentId"},
 			{name: "parent of another tenant", in: TagInput{Name: "x", ParentID: foreign.ID}, wantField: "parentId"},
-			{name: "after a tag under another parent", in: TagInput{Name: "x", ParentID: work.ID, AfterID: ptr(home.ID)},
-				wantField: "afterId"},
+			{
+				name: "after a tag under another parent", in: TagInput{Name: "x", ParentID: work.ID, AfterID: ptr(home.ID)},
+				wantField: "afterId",
+			},
 		}
 		for _, tc := range tests {
 			t.Run(tc.name, func(t *testing.T) {
@@ -180,8 +182,10 @@ func TestUpdateTag(t *testing.T) {
 		if err != nil {
 			t.Fatalf("rename: %v", err)
 		}
-		want := Tag{ID: reports.ID, ParentID: work.ID, Name: "papers",
-			Children: []Tag{{ID: q1.ID, ParentID: reports.ID, Name: "q1", Children: []Tag{}}}}
+		want := Tag{
+			ID: reports.ID, ParentID: work.ID, Name: "papers",
+			Children: []Tag{{ID: q1.ID, ParentID: reports.ID, Name: "q1", Children: []Tag{}}},
+		}
 		if !reflect.DeepEqual(renamed, want) {
 			t.Errorf("rename: got %+v, want %+v", renamed, want)
 		}
@@ -253,16 +257,24 @@ func TestUpdateTagRefusals(t *testing.T) {
 			{name: "under itself", id: work.ID, patch: TagPatch{ParentID: ptr(work.ID)}, wantField: "parentId"},
 			{name: "under its descendant", id: work.ID, patch: TagPatch{ParentID: ptr(reports.ID)}, wantField: "parentId"},
 			{name: "under a missing tag", id: work.ID, patch: TagPatch{ParentID: ptr(uint(99999))}, wantField: "parentId"},
-			{name: "under another tenant's tag", id: work.ID, patch: TagPatch{ParentID: ptr(foreign.ID)},
-				wantField: "parentId"},
-			{name: "after a tag of another parent", id: reports.ID, patch: TagPatch{AfterID: ptr(home.ID)},
-				wantField: "afterId"},
+			{
+				name: "under another tenant's tag", id: work.ID, patch: TagPatch{ParentID: ptr(foreign.ID)},
+				wantField: "parentId",
+			},
+			{
+				name: "after a tag of another parent", id: reports.ID, patch: TagPatch{AfterID: ptr(home.ID)},
+				wantField: "afterId",
+			},
 			{name: "after itself", id: work.ID, patch: TagPatch{AfterID: ptr(work.ID)}, wantField: "afterId"},
 			// the whole patch or nothing: the valid rename is not stored either
-			{name: "valid name, invalid move", id: work.ID, patch: TagPatch{Name: ptr("job"), ParentID: ptr(reports.ID)},
-				wantField: "parentId"},
-			{name: "valid move, invalid order", id: reports.ID, patch: TagPatch{ParentID: ptr(home.ID), AfterID: ptr(work.ID)},
-				wantField: "afterId"},
+			{
+				name: "valid name, invalid move", id: work.ID, patch: TagPatch{Name: ptr("job"), ParentID: ptr(reports.ID)},
+				wantField: "parentId",
+			},
+			{
+				name: "valid move, invalid order", id: reports.ID, patch: TagPatch{ParentID: ptr(home.ID), AfterID: ptr(work.ID)},
+				wantField: "afterId",
+			},
 		}
 		for _, tc := range tests {
 			t.Run(tc.name, func(t *testing.T) {

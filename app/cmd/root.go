@@ -2,10 +2,12 @@ package cmd
 
 import (
 	"fmt"
-	"github.com/go-bumbu/reference-app/app/metainfo"
-	"github.com/spf13/cobra"
 	"os"
 	"runtime"
+
+	"github.com/spf13/cobra"
+
+	"github.com/go-bumbu/reference-app/app/metainfo"
 )
 
 // Execute is the entry point for the command line
@@ -19,7 +21,6 @@ func Execute() {
 const appName = "refapp" // TODO replace the app name
 
 func rootCmd() *cobra.Command {
-
 	cmd := &cobra.Command{
 		Use:   appName,
 		Short: fmt.Sprintf("%s short description", appName),

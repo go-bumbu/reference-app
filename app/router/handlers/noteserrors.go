@@ -6,6 +6,7 @@ import (
 	"net/http"
 
 	"github.com/go-bumbu/http/problemjson"
+
 	"github.com/go-bumbu/reference-app/internal/notes"
 )
 

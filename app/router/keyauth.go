@@ -8,11 +8,12 @@ import (
 	"strings"
 
 	"github.com/go-bumbu/http/problemjson"
+	"github.com/go-bumbu/userauth/service/pat"
+
 	"github.com/go-bumbu/reference-app/app/reqctx"
 	"github.com/go-bumbu/reference-app/app/router/handlers"
 	"github.com/go-bumbu/reference-app/internal/tenants"
 	"github.com/go-bumbu/reference-app/libs/keyscope"
-	"github.com/go-bumbu/userauth/service/pat"
 )
 
 // APIKeys is the token service the API keys live in (go-bumbu/userauth's

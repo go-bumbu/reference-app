@@ -6,12 +6,13 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/go-bumbu/reference-app/app/router"
-	"github.com/go-bumbu/reference-app/internal/tenants"
 	"github.com/go-bumbu/userauth"
 	"github.com/go-bumbu/userauth/service/pat"
 	patdb "github.com/go-bumbu/userauth/service/pat/store/db"
 	"gorm.io/gorm"
+
+	"github.com/go-bumbu/reference-app/app/router"
+	"github.com/go-bumbu/reference-app/internal/tenants"
 )
 
 // newAPIKeys builds the service that mints and verifies API keys: userauth's

@@ -27,14 +27,13 @@ func GetLogLevel(in string) slog.Level {
 }
 
 func GetDefault(level slog.Level) (*slog.Logger, error) {
-
 	useTty := isatty.IsTerminal(os.Stdout.Fd()) || isatty.IsCygwinTerminal(os.Stdout.Fd())
 
 	var defaultHandler slog.Handler
 	if useTty {
 		consoleHan := console.NewHandler(os.Stdout, &console.HandlerOptions{
 			Level: level,
-			//AddSource:  true,
+			// AddSource:  true,
 			TimeFormat: time.Kitchen,
 		})
 
@@ -44,7 +43,7 @@ func GetDefault(level slog.Level) (*slog.Logger, error) {
 		errFmt := slogformatter.ErrorFormatter("error")
 		fmts = append(fmts, errFmt)
 
-		//Print time.Time in other format
+		// Print time.Time in other format
 		timeFmt := slogformatter.TimeFormatter(time.RFC3339, time.Now().Location())
 		fmts = append(fmts, timeFmt)
 

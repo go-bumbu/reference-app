@@ -11,10 +11,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-bumbu/reference-app/internal/tenants"
 	"github.com/go-bumbu/userauth"
 	"github.com/go-bumbu/userauth/service/pat"
 	"github.com/go-bumbu/userauth/service/pat/store/memory"
+
+	"github.com/go-bumbu/reference-app/internal/tenants"
 )
 
 // testKeyOwners is the token service's view of the users (app/cmd has the real
@@ -265,24 +266,38 @@ func TestAPIKeyScopePolicy(t *testing.T) {
 		wantDetail string
 	}{
 		{name: "read key lists notes", method: http.MethodGet, path: "/notes", token: read.Token, wantStatus: http.StatusOK},
-		{name: "read key cannot create", method: http.MethodPost, path: "/notes", body: `{"title":"x"}`, token: read.Token,
-			wantStatus: http.StatusForbidden, wantDetail: "this API key is read-only for notes"},
-		{name: "write key creates", method: http.MethodPost, path: "/notes", body: `{"title":"x"}`, token: write.Token,
-			wantStatus: http.StatusCreated},
+		{
+			name: "read key cannot create", method: http.MethodPost, path: "/notes", body: `{"title":"x"}`, token: read.Token,
+			wantStatus: http.StatusForbidden, wantDetail: "this API key is read-only for notes",
+		},
+		{
+			name: "write key creates", method: http.MethodPost, path: "/notes", body: `{"title":"x"}`, token: write.Token,
+			wantStatus: http.StatusCreated,
+		},
 		{name: "any key asks who it is", method: http.MethodGet, path: "/me", token: read.Token, wantStatus: http.StatusOK},
-		{name: "tags are closed", method: http.MethodGet, path: "/tags", token: write.Token,
-			wantStatus: http.StatusForbidden, wantDetail: "API keys can't use this endpoint"},
+		{
+			name: "tags are closed", method: http.MethodGet, path: "/tags", token: write.Token,
+			wantStatus: http.StatusForbidden, wantDetail: "API keys can't use this endpoint",
+		},
 		{name: "jobs are closed", method: http.MethodGet, path: "/jobs", token: write.Token, wantStatus: http.StatusForbidden},
 		{name: "keys never list keys", method: http.MethodGet, path: "/api-keys", token: write.Token, wantStatus: http.StatusForbidden},
-		{name: "keys never mint keys", method: http.MethodPost, path: "/api-keys",
-			body: `{"name":"n","scopes":["notes:write"]}`, token: write.Token, wantStatus: http.StatusForbidden},
-		{name: "keys never revoke keys", method: http.MethodDelete, path: "/api-keys/" + read.ID, token: write.Token,
-			wantStatus: http.StatusForbidden},
+		{
+			name: "keys never mint keys", method: http.MethodPost, path: "/api-keys",
+			body: `{"name":"n","scopes":["notes:write"]}`, token: write.Token, wantStatus: http.StatusForbidden,
+		},
+		{
+			name: "keys never revoke keys", method: http.MethodDelete, path: "/api-keys/" + read.ID, token: write.Token,
+			wantStatus: http.StatusForbidden,
+		},
 		{name: "info stays public", method: http.MethodGet, path: "/info", wantStatus: http.StatusOK},
-		{name: "a bad key on a closed route is 401", method: http.MethodGet, path: "/tags", token: "nonsense",
-			wantStatus: http.StatusUnauthorized},
-		{name: "unknown path is a problem 404", method: http.MethodGet, path: "/nope", token: write.Token,
-			wantStatus: http.StatusNotFound},
+		{
+			name: "a bad key on a closed route is 401", method: http.MethodGet, path: "/tags", token: "nonsense",
+			wantStatus: http.StatusUnauthorized,
+		},
+		{
+			name: "unknown path is a problem 404", method: http.MethodGet, path: "/nope", token: write.Token,
+			wantStatus: http.StatusNotFound,
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -358,14 +373,20 @@ func TestAPIKeyCreateValidation(t *testing.T) {
 		{name: "malformed json", body: `{"name":`, wantStatus: http.StatusBadRequest},
 		{name: "unknown field", body: `{"name":"n","scopes":["notes:read"],"admin":true}`, wantStatus: http.StatusBadRequest},
 		{name: "blank name", body: `{"name":"  ","scopes":["notes:read"]}`, wantStatus: http.StatusUnprocessableEntity, wantPointer: "/name"},
-		{name: "long name", body: `{"name":"` + strings.Repeat("x", 101) + `","scopes":["notes:read"]}`,
-			wantStatus: http.StatusUnprocessableEntity, wantPointer: "/name"},
+		{
+			name: "long name", body: `{"name":"` + strings.Repeat("x", 101) + `","scopes":["notes:read"]}`,
+			wantStatus: http.StatusUnprocessableEntity, wantPointer: "/name",
+		},
 		{name: "no scopes", body: `{"name":"n","scopes":[]}`, wantStatus: http.StatusUnprocessableEntity, wantPointer: "/scopes"},
 		{name: "unknown scope", body: `{"name":"n","scopes":["tags:read"]}`, wantStatus: http.StatusUnprocessableEntity, wantPointer: "/scopes"},
-		{name: "area twice", body: `{"name":"n","scopes":["notes:read","notes:write"]}`,
-			wantStatus: http.StatusUnprocessableEntity, wantPointer: "/scopes"},
-		{name: "past expiry", body: `{"name":"n","scopes":["notes:read"],"expiresAt":"` + past + `"}`,
-			wantStatus: http.StatusUnprocessableEntity, wantPointer: "/expiresAt"},
+		{
+			name: "area twice", body: `{"name":"n","scopes":["notes:read","notes:write"]}`,
+			wantStatus: http.StatusUnprocessableEntity, wantPointer: "/scopes",
+		},
+		{
+			name: "past expiry", body: `{"name":"n","scopes":["notes:read"],"expiresAt":"` + past + `"}`,
+			wantStatus: http.StatusUnprocessableEntity, wantPointer: "/expiresAt",
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
@@ -514,13 +535,19 @@ func TestOpenAPIKeyContract(t *testing.T) {
 			cases := []kase{
 				{"list keys", request(http.MethodGet, "/api-keys", "", "", alice), "/api-keys", http.StatusOK},
 				{"list keys anonymous", request(http.MethodGet, "/api-keys", "", "", nil), "/api-keys", http.StatusUnauthorized},
-				{"create key", request(http.MethodPost, "/api-keys", `{"name":"n","scopes":["notes:read"],"expiresAt":null}`, "", alice),
-					"/api-keys", http.StatusCreated},
+				{
+					"create key", request(http.MethodPost, "/api-keys", `{"name":"n","scopes":["notes:read"],"expiresAt":null}`, "", alice),
+					"/api-keys", http.StatusCreated,
+				},
 				{"create key malformed", request(http.MethodPost, "/api-keys", `{"name":`, "", alice), "/api-keys", http.StatusBadRequest},
-				{"create key unknown scope", request(http.MethodPost, "/api-keys", `{"name":"n","scopes":["x:read"]}`, "", alice),
-					"/api-keys", http.StatusUnprocessableEntity},
-				{"create key anonymous", request(http.MethodPost, "/api-keys", `{"name":"n","scopes":["notes:read"]}`, "", nil),
-					"/api-keys", http.StatusUnauthorized},
+				{
+					"create key unknown scope", request(http.MethodPost, "/api-keys", `{"name":"n","scopes":["x:read"]}`, "", alice),
+					"/api-keys", http.StatusUnprocessableEntity,
+				},
+				{
+					"create key anonymous", request(http.MethodPost, "/api-keys", `{"name":"n","scopes":["notes:read"]}`, "", nil),
+					"/api-keys", http.StatusUnauthorized,
+				},
 				{"scopes", request(http.MethodGet, "/api-keys/scopes", "", "", alice), "/api-keys/scopes", http.StatusOK},
 				{"scopes anonymous", request(http.MethodGet, "/api-keys/scopes", "", "", nil), "/api-keys/scopes", http.StatusUnauthorized},
 				{"revoke key", request(http.MethodDelete, "/api-keys/"+doomed.ID, "", "", alice), "/api-keys/{keyId}", http.StatusNoContent},

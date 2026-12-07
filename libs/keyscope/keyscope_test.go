@@ -117,15 +117,21 @@ func TestCheck(t *testing.T) {
 		{name: "read key heads", rule: Area("notes"), grant: read, method: http.MethodHead},
 		{name: "write key reads", rule: Area("notes"), grant: write, method: http.MethodGet},
 		{name: "write key writes", rule: Area("notes"), grant: write, method: http.MethodDelete},
-		{name: "read key cannot write", rule: Area("notes"), grant: read, method: http.MethodPost,
-			wantErr: &DeniedError{}, wantHave: Read},
-		{name: "other area", rule: Area("jobs"), grant: write, method: http.MethodGet,
-			wantErr: &DeniedError{}, wantHave: None},
+		{
+			name: "read key cannot write", rule: Area("notes"), grant: read, method: http.MethodPost,
+			wantErr: &DeniedError{}, wantHave: Read,
+		},
+		{
+			name: "other area", rule: Area("jobs"), grant: write, method: http.MethodGet,
+			wantErr: &DeniedError{}, wantHave: None,
+		},
 		{name: "explicit level beats the method", rule: AreaAt("notes", Read), grant: read, method: http.MethodPost},
 		{name: "any key", rule: AnyKey(), grant: Grant{}, method: http.MethodGet},
 		{name: "closed", rule: Closed(), grant: write, method: http.MethodGet, wantErr: ErrClosed},
-		{name: "zero grant", rule: Area("notes"), grant: Grant{}, method: http.MethodGet,
-			wantErr: &DeniedError{}, wantHave: None},
+		{
+			name: "zero grant", rule: Area("notes"), grant: Grant{}, method: http.MethodGet,
+			wantErr: &DeniedError{}, wantHave: None,
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
