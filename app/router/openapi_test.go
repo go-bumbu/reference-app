@@ -603,6 +603,11 @@ func TestOpenAPIResponseContract(t *testing.T) {
 					wantStatus: http.StatusUnprocessableEntity,
 				},
 				{
+					name: "create schedule on 30 February", method: http.MethodPost, path: "/jobs/scan-notes/schedules",
+					specPath: "/jobs/{jobName}/schedules", body: `{"cron":"0 0 3 30 2 ?"}`,
+					wantStatus: http.StatusUnprocessableEntity,
+				},
+				{
 					name: "create schedule of a missing job", method: http.MethodPost, path: "/jobs/nope/schedules",
 					specPath: "/jobs/{jobName}/schedules", body: `{"cron":"0 4 * * *"}`, wantStatus: http.StatusNotFound,
 				},

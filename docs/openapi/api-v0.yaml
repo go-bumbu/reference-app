@@ -1300,7 +1300,11 @@ components:
             on an enabled schedule, and stored on a disabled one. An enabled
             schedule's last date can still pass after it was saved (see
             `nextRunAt` of JobSchedule). It may fire at most once a minute: the
-            seconds field of a 6- or 7-field expression must be one number.
+            seconds field of a 6- or 7-field expression must be one number. It
+            must name a date that exists: a day of the month that none of its
+            months has, such as 30 February or 31 April, is a 422, and so is 29
+            February as its only date with a year field that takes no leap year
+            up to 2261.
           minLength: 1
           maxLength: 100
           examples: ['0 3 * * *']

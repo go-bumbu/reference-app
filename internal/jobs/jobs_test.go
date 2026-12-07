@@ -17,6 +17,7 @@ import (
 	"github.com/go-bumbu/tempo/schedule"
 	"github.com/go-bumbu/testdbs"
 	"github.com/google/uuid"
+	"github.com/reugn/go-quartz/quartz"
 	"gorm.io/gorm"
 )
 
@@ -781,7 +782,9 @@ func TestValidateCronNormalizes(t *testing.T) {
 // field takes years up to 2261, the last one whose every fire time fits, and
 // refuses a later one anywhere in it, 2262 included, also at the end of a range
 // that starts earlier, since its later fires would wrap. A step with no end, as
-// `*`, takes every year: it fires like a cron with no year field.
+// `*`, takes every year: it fires like a cron with no year field. A taken year
+// fires when it names, from its first fire to its last, 2261-12-31 at most, and
+// never again after that.
 func TestValidateCronYearRange(t *testing.T) {
 	t.Parallel()
 	for _, year := range []string{
@@ -792,13 +795,110 @@ func TestValidateCronYearRange(t *testing.T) {
 			t.Errorf("year %q: got %v, want a ValidationError on cron", year, err)
 		}
 	}
-	for _, year := range []string{
-		"2261", "2027-2261", "2030,2261", "2259-2261/2", "2027/2", "2261/1", "*/5", "*", "?",
+	from := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	lastDay := time.Date(2261, 12, 30, 3, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		year  string
+		first time.Time // the first fire after from
+		last  bool      // whether its last fire is on 2261-12-31: no fire follows it
+	}{
+		{year: "2261", first: time.Date(2261, 1, 1, 3, 0, 0, 0, time.UTC), last: true},
+		{year: "2027-2261", first: time.Date(2027, 1, 1, 3, 0, 0, 0, time.UTC), last: true},
+		{year: "2030,2261", first: time.Date(2030, 1, 1, 3, 0, 0, 0, time.UTC), last: true},
+		{year: "2259-2261/2", first: time.Date(2259, 1, 1, 3, 0, 0, 0, time.UTC), last: true},
+		{year: "2027/2", first: time.Date(2027, 1, 1, 3, 0, 0, 0, time.UTC)},
+		{year: "2261/1", first: time.Date(2261, 1, 1, 3, 0, 0, 0, time.UTC)},
+		// a step from `*` starts at 1970: 2030 is the first year of it to come
+		{year: "*/5", first: time.Date(2030, 1, 1, 3, 0, 0, 0, time.UTC)},
+		{year: "*", first: time.Date(2026, 6, 16, 3, 0, 0, 0, time.UTC)},
+		{year: "?", first: time.Date(2026, 6, 16, 3, 0, 0, 0, time.UTC)},
 	} {
-		if _, err := validateCron("0 0 3 * * * " + year); err != nil {
-			t.Errorf("year %q: got %v, want it valid", year, err)
+		cron, err := validateCron("0 0 3 * * * " + tc.year)
+		if err != nil {
+			t.Errorf("year %q: got %v, want it valid", tc.year, err)
+			continue
+		}
+		if got, err := nextFire(cron, from); err != nil || !got.Equal(tc.first) {
+			t.Errorf("year %q: first fire after %v = %v, %v; want %v", tc.year, from, got, err, tc.first)
+		}
+		if !tc.last {
+			continue
+		}
+		last, err := nextFire(cron, lastDay)
+		if want := lastDay.AddDate(0, 0, 1); err != nil || !last.Equal(want) {
+			t.Errorf("year %q: fire after %v = %v, %v; want %v", tc.year, lastDay, last, err, want)
+		}
+		if got, err := nextFire(cron, last); !errors.Is(err, quartz.ErrTriggerExpired) {
+			t.Errorf("year %q: fire after %v = %v, %v; want none", tc.year, last, got, err)
 		}
 	}
+}
+
+// A day of the month and a month that never occur together, as 30 February or
+// 31 April, never fire: go-quartz would fire on a day of the next month
+// instead. 29 February occurs in leap years only, so a cron that names no
+// other date needs a year field that takes a leap year. One that names a real
+// date fires on it.
+func TestValidateCronDatesExist(t *testing.T) {
+	t.Parallel()
+	for _, cron := range []string{
+		"0 0 0 30 2 ?", "0 0 0 31 2 ?", "0 0 0 30,31 FEB ?", "0 0 0 30-31 2 ?", "0 0 0 31 4 ?",
+		"0 0 0 31 APR,JUN,SEP,NOV ?", "0 0 0 31 4-6/2 ?", "0 0 0 30/2 2 ?", "0 0 30 2 *",
+		"0 0 0 29 2 ? 2261", "0 0 0 29 2 ? 2100", "0 0 0 29 2 ? 2027", "0 0 0 29 2 ? 2025-2027",
+		"0 0 0 29-31 2 ? 2100", "0 0 0 29 2 ? 2100,2200", "0 0 0 29 2 ? 2101/4",
+		// a step from `*` starts at 1970: 1970, 1974, ... are never leap years
+		"0 0 0 29 2 ? */4",
+	} {
+		var verr *ValidationError
+		if _, err := validateCron(cron); !errors.As(err, &verr) || verr.Field != "cron" {
+			t.Errorf("%q: got %v, want a ValidationError on cron", cron, err)
+		}
+	}
+	from := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	for _, tc := range []struct {
+		cron  string
+		first time.Time // the first fire after from; zero to skip the check
+	}{
+		{cron: "0 0 0 29 2 ? 2028", first: time.Date(2028, 2, 29, 0, 0, 0, 0, time.UTC)},
+		{cron: "0 0 0 29 2 ? 2096-2104", first: time.Date(2096, 2, 29, 0, 0, 0, 0, time.UTC)},
+		{cron: "0 0 0 29 2 ? 2028/4", first: time.Date(2028, 2, 29, 0, 0, 0, 0, time.UTC)},
+		{cron: "0 0 0 29-31 1,2 ?", first: time.Date(2027, 1, 29, 0, 0, 0, 0, time.UTC)},
+		{cron: "0 0 0 L 2 ?", first: time.Date(2027, 2, 28, 0, 0, 0, 0, time.UTC)},
+		{cron: "0 0 0 30 * ?", first: time.Date(2026, 6, 30, 0, 0, 0, 0, time.UTC)},
+		{cron: "0 0 0 ? 2 MON", first: time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC)},
+		// a past leap year is valid: such a cron never fires again (see expired)
+		{cron: "0 0 0 29 2 ? 2024"},
+		// From a year that is not a leap year, go-quartz fires these on a 1
+		// March first (see validateCron), so their fire is not checked here.
+		{cron: "0 0 0 29 2 ?"},
+		{cron: "0 0 0 31 4,5 ?"},
+	} {
+		cron, err := validateCron(tc.cron)
+		if err != nil {
+			t.Errorf("%q: got %v, want it valid", tc.cron, err)
+			continue
+		}
+		if tc.first.IsZero() {
+			continue
+		}
+		if got, err := nextFire(cron, from); err != nil || !got.Equal(tc.first) {
+			t.Errorf("%q: first fire after %v = %v, %v; want %v", tc.cron, from, got, err, tc.first)
+		}
+	}
+}
+
+// nextFire is when cron, a stored form, fires next after from in UTC, as the
+// scheduler computes it.
+func nextFire(cron string, from time.Time) (time.Time, error) {
+	trigger, err := quartz.NewCronTriggerWithLoc(schedule.NormalizeCron(cron), time.UTC)
+	if err != nil {
+		return time.Time{}, err
+	}
+	next, err := trigger.NextFireTime(from.UnixNano())
+	if err != nil {
+		return time.Time{}, err
+	}
+	return time.Unix(0, next).UTC(), nil
 }
 
 func TestUnknownJob(t *testing.T) {

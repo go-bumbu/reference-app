@@ -1,0 +1,129 @@
+package jobs
+
+import (
+	"fmt"
+	"strconv"
+	"strings"
+)
+
+// monthNames are the names a Quartz month field takes, in any case, for 1 to 12.
+var monthNames = []string{"JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"}
+
+// datesExist checks that fields, a valid Quartz cron of 6 or 7 fields, names
+// a date that exists, and returns why it does not, or "". A day of the month
+// that no month it names has, as 30 February or 31 April, never comes, and
+// go-quartz would fire on a day of the next month instead. 29 February comes
+// in leap years only: a cron that names no other date needs a year field that
+// takes a leap year, one up to MaxCronYear (yearsFit), past ones included (a
+// year that has passed never fires). A day relative to the month (L, L-3,
+// 15W, LW) and a day of the week (a day-of-month field `?`) come every month.
+func datesExist(fields []string) string {
+	if strings.ContainsAny(fields[3], "LW") {
+		return ""
+	}
+	days, ok := cronValues(fields[3], 1, 31, nil)
+	if !ok {
+		return ""
+	}
+	months, ok := cronValues(fields[4], 1, 12, monthNames)
+	if !ok {
+		return ""
+	}
+	leapDay := false
+	for _, m := range months {
+		for _, d := range days {
+			switch {
+			case m == 2 && d == 29:
+				leapDay = true
+			case d <= daysInMonth[m-1]:
+				return ""
+			}
+		}
+	}
+	if !leapDay {
+		return "never fires: no month it names has a day of the month it names, as with 30 February or 31 April"
+	}
+	if len(fields) == 7 && !takesLeapYear(fields[6]) {
+		return fmt.Sprintf("never fires: it names no date but 29 February, and its year field no leap year up to %d",
+			MaxCronYear)
+	}
+	return ""
+}
+
+// daysInMonth is the number of days of each month in a year that is not a
+// leap year.
+var daysInMonth = [12]int{31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31}
+
+// takesLeapYear reports whether a valid Quartz year field takes a leap year
+// up to MaxCronYear.
+func takesLeapYear(field string) bool {
+	years, ok := cronValues(field, 1970, MaxCronYear, nil)
+	if !ok {
+		return true
+	}
+	for _, y := range years {
+		if y%4 == 0 && (y%100 != 0 || y%400 == 0) {
+			return true
+		}
+	}
+	return false
+}
+
+// cronValues returns the numbers a field of a valid Quartz cron names, as the
+// quartz parser reads it, from lo to hi: `*` and `?` name every one; a list
+// names those of its parts; a part is a number or a name (names[0] is lo), a
+// range `a-b`, or a step `a/n`, `*/n` or `a-b/n`, of which one with no end
+// runs to hi. A number above hi is left out. ok is false on a field it cannot
+// read, which the quartz parser would have refused.
+func cronValues(field string, lo, hi int, names []string) (values []int, ok bool) {
+	for part := range strings.SplitSeq(field, ",") {
+		from, to, step, ok := cronPart(part, lo, hi, names)
+		if !ok {
+			return nil, false
+		}
+		for v := from; v <= min(to, hi); v += step {
+			values = append(values, v)
+		}
+	}
+	return values, true
+}
+
+// cronPart reads one part of a list of a Quartz cron field (see cronValues):
+// the numbers from from to to, every step of them.
+func cronPart(part string, lo, hi int, names []string) (from, to, step int, ok bool) {
+	span, stepText, hasStep := strings.Cut(part, "/")
+	step = 1
+	if hasStep {
+		n, err := strconv.Atoi(stepText)
+		if err != nil || n < 1 {
+			return 0, 0, 0, false
+		}
+		step = n
+	}
+	if span == "*" || span == "?" {
+		return lo, hi, step, true
+	}
+	if first, last, isRange := strings.Cut(span, "-"); isRange {
+		from, okFrom := cronNumber(first, lo, names)
+		to, okTo := cronNumber(last, lo, names)
+		return from, to, step, okFrom && okTo
+	}
+	from, ok = cronNumber(span, lo, names)
+	if !hasStep {
+		return from, from, step, ok
+	}
+	return from, hi, step, ok
+}
+
+// cronNumber reads a number, or a name of names, the first of which is lo.
+func cronNumber(s string, lo int, names []string) (int, bool) {
+	if n, err := strconv.Atoi(s); err == nil {
+		return n, true
+	}
+	for i, name := range names {
+		if strings.EqualFold(s, name) {
+			return lo + i, true
+		}
+	}
+	return 0, false
+}
