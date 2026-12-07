@@ -153,30 +153,16 @@ go-floor-check: ## check the go line of go.mod is not above GO_FLOOR
 	fi && \
 	echo "✅ go.mod go line $$go_line is not above GO_FLOOR $(GO_FLOOR)"
 
-COVERAGE_THRESHOLD ?= 70
-# Reads the profile of `make test` (no test run of its own): each package under internal/ and libs/ must reach the
-# threshold. A profile block is "dir/file.go:pos numStmts count", so a package is the dir of its blocks.
+# go-test-coverage (https://github.com/vladopajic/go-test-coverage) is pinned in tools/go.mod. It reads the profile of
+# `make test` (no test run of its own) and gates it with the thresholds and exclusions of COVERAGE_CONFIG.
+COVERAGE_CONFIG ?= .testcoverage.yml
 .PHONY: coverage
-coverage: ## gate per-package coverage of internal/ and libs/ on the cover profile of `make test`
+coverage: ## gate per-package and total coverage (thresholds in .testcoverage.yml) on the cover profile of `make test`
 	@if [ ! -f $(COVER_PROFILE) ]; then \
 		echo "❌ $(COVER_PROFILE) not found: run make test first"; \
 		exit 1; \
 	fi
-	@go list ./internal/... ./libs/... | awk -v threshold=$(COVERAGE_THRESHOLD) ' \
-		FNR == 1 && NR == 1 { next } \
-		NR == FNR { \
-			pkg = $$1; sub(/\/[^\/]*:.*$$/, "", pkg); \
-			if (!($$1 in stmts)) { stmts[$$1] = $$2; total[pkg] += $$2 } \
-			if ($$3 > 0 && !($$1 in hit)) { hit[$$1] = 1; covered[pkg] += $$2 } \
-			next \
-		} \
-		{ \
-			if (!total[$$1]) { print "⚠️ No coverage data for " $$1; fail = 1; next } \
-			pct = 100 * covered[$$1] / total[$$1]; \
-			if (pct < threshold) { printf "❌ Coverage in %s is %.1f%%, below %s%%!\n", $$1, pct, threshold; fail = 1 } \
-			else printf "✅ %s %.1f%%\n", $$1, pct \
-		} \
-		END { exit fail }' $(COVER_PROFILE) -
+	@$(GO_TOOL) go-test-coverage --config=$(COVERAGE_CONFIG) --profile=$(COVER_PROFILE)
 
 ui-test: ## run the web UI type check and unit tests (needs node)
 	@cd webui && npm test

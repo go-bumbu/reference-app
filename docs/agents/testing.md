@@ -9,7 +9,7 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
 |---|---|
 | `make test` | `go test ./... -race -shuffle=$(TEST_SHUFFLE)` — the fast suite, SQLite only; writes the cover profile `coverage.out` |
 | `make test-alldbs` | `go test ./... -race -shuffle=$(TEST_SHUFFLE) -cover` with `TESTDBS_ALL=1`: module tests on Postgres too (needs docker) |
-| `make coverage` | the coverage gate on `coverage.out`; runs no tests, so run `make test` first |
+| `make coverage` | the coverage gate: `go-test-coverage` with `.testcoverage.yml` on `coverage.out`; runs no tests, so run `make test` first |
 | `make lint` | `golangci-lint run` with the pinned release binary `bin/golangci-lint-$(GOLANGCI_LINT_VERSION)`, downloaded and checksum-checked on first use (`make tools`); none needed on `PATH` |
 | `make lint-sh` | shellcheck on every committed `*.sh` (`git ls-files '*.sh'`: today `zarf/packaging/*.sh`) with the pinned release binary `bin/shellcheck-$(SHELLCHECK_VERSION)` (`make tools`). The shell of workflow `run:` blocks is left to actionlint, and Makefile recipes are not checked |
 | `make spell` | typos with the pinned release binary `bin/typos-$(TYPOS_VERSION)` (`make tools`) on every file git does not ignore, dotfiles included: docs, comments, strings and identifiers. `_typos.toml` holds the exclusions (`go.sum`, `webui/package-lock.json`, `**/testdata/fuzz/**`, `TODO.md`) and the allowed words: add a false positive there with a comment, fix a real typo |
@@ -29,15 +29,22 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
   compiler) and `-shuffle=$(TEST_SHUFFLE)`. `TEST_SHUFFLE` defaults to the fixed seed `1`, so every run uses the same
   order and an order-dependent test fails every time, not by chance. Run `TEST_SHUFFLE=on make test` to try a random
   order; a failing package prints its seed as `-test.shuffle N`, and `TEST_SHUFFLE=N make test` replays that order.
-- **Coverage gate**: every package under `internal/` and `libs/` must reach **70%** on its own
-  (`COVERAGE_THRESHOLD`); `app/` is not gated. It reads the profile `make test` wrote, so `verify` runs the suite
-  once; a package with no data in the profile fails. If a package falls below, write the missing tests — never lower the
-  threshold or exclude the package.
+- **Coverage gate**: `go-test-coverage`, pinned in `tools/go.mod`, with the thresholds and exclusions of the
+  committed `.testcoverage.yml`: every package under `internal/` and `libs/` must reach **70%** on its own, and
+  `internal/` plus `libs/` together **85%**. `app/` and `main.go` are excluded, from the total too: `app/` is covered
+  by the router and process tests, which the per-package profile credits to the test's own package (so
+  `app/router/handlers` shows 0%). It reads the profile `make test` wrote, so `verify` runs the suite once; a
+  package without tests is in the profile at 0% and fails. On a failure it lists the packages below the threshold and
+  the uncovered lines per file. If a package falls below, write the missing tests — never lower a threshold or
+  exclude the package. To try another config, point `COVERAGE_CONFIG` at a copy:
+  `make coverage COVERAGE_CONFIG=/tmp/testcoverage.yml`.
 - **License check**: `go-licence-detector` against `zarf/allowedLicenses.json`, indirect dependencies included. A new
-  dependency with a license outside the list fails; ask before widening the list. The detector is pinned in
-  `tools/go.mod`, a separate module, and runs through `go tool -modfile=tools/go.mod`, so nothing needs installing
-  and the main `go.mod` gets no tool dependencies. Change it with `go -C tools get -tool <module>@<version>`, never
-  with `-modfile` from the root.
+  dependency with a license outside the list fails; ask before widening the list. The detector and `go-test-coverage`
+  are pinned in `tools/go.mod`, a separate module, and run through `go tool -modfile=tools/go.mod`, so nothing needs
+  installing and the main `go.mod` gets no tool dependencies. Change them with
+  `go -C tools get -tool <module>@<version>`, never with `-modfile` from the root. A tool version whose `go` line is
+  above the one of `go.mod` raises the `go` line of `tools/go.mod`: pick an older version instead (`go-test-coverage`
+  stays at v2.19.0, the last on Go 1.26).
 - **Lint**: `standard` linters plus `nolintlint`, `gocyclo` (15), `gocognit` (15), `nestif` (6) and `gosec`;
   complexity linters are skipped in `_test.go`. A `//nolint` must name the linter and explain itself — fix the code
   instead when you can.

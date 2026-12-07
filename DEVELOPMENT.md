@@ -15,7 +15,7 @@ how to build another app from this one.
 - curl, tar, and sha256sum or shasum, for `make tools`
 - docker, only for `make test-alldbs`
 
-golangci-lint, goreleaser, shellcheck, typos and go-licence-detector need no install: make fetches the pinned versions (see Tools).
+golangci-lint, goreleaser, shellcheck, typos, go-licence-detector and go-test-coverage need no install: make fetches the pinned versions (see Tools).
 
 ## Common tasks
 
@@ -49,7 +49,7 @@ Tool versions are pinned in one place, shared by local make and CI:
   variable; the next run downloads the new version. shellcheck and typos publish no checksums file, so their sha256
   per platform is pinned in `SHELLCHECK_SHA256_<os>_<arch>` and `TYPOS_SHA256_<os>_<arch>`: update those together
   with the version, from the digests GitHub lists for the release assets.
-- **Go tools** (go-licence-detector): `tools/go.mod`, a separate module, run through `go tool -modfile=tools/go.mod`.
+- **Go tools** (go-licence-detector, go-test-coverage): `tools/go.mod`, a separate module, run through `go tool -modfile=tools/go.mod`.
   Bump with `go -C tools get -tool <module>@<version>` and `go -C tools mod tidy`. Never run
   `go mod tidy -modfile=tools/go.mod` (or `go get -modfile=...`) from the root: it acts on the main module.
   `make tidy-check` (part of `make verify`) fails when `go.mod` or `tools/go.mod` is not tidy.

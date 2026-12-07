@@ -43,3 +43,6 @@ data/
 
 # cover profile of `make test`, read by `make coverage`
 coverage.out
+# coverage report of `make cover-report`
+cover.out
+cover.html

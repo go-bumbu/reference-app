@@ -1,7 +1,7 @@
 # Build and release — verify gates, CI and release process, goreleaser, deb, container image
 
 How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webui/.nvmrc`, `.golangci.yaml`,
-`.spectral.yaml`, `_typos.toml`, `zarf/allowedLicenses.json`, `.github/workflows/{ci,release,fuzz}.yml`, both `.goreleaser*.yaml` files and
+`.spectral.yaml`, `_typos.toml`, `.testcoverage.yml`, `zarf/allowedLicenses.json`, `.github/workflows/{ci,release,fuzz}.yml`, both `.goreleaser*.yaml` files and
 `zarf/{packaging,docker}/`. Then apply the renames in [README.md](README.md). Background:
 [../agents/testing.md](../agents/testing.md) and [../agents/releasing.md](../agents/releasing.md).
 
@@ -22,14 +22,16 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webu
 | `make verify` | mod-verify, tidy-check, go-floor-check, test, license-check, lint, lint-sh, spell, coverage, spec-lint, ui-test, ui-build |
 | `make fuzz` | every fuzz target for `FUZZTIME` (10s) each; random, so not part of `verify` |
 
-- **Coverage gate: at least 70% per package** across `internal/` and `libs/` (`COVERAGE_THRESHOLD`). `app/` is
-  covered by router and process tests but not gated. Raise the threshold over time, and never lower it to get a
-  green build.
+- **Coverage gate: at least 70% per package and 85% in total** across `internal/` and `libs/`, checked by
+  `go-test-coverage` (pinned in `tools/go.mod`) with the thresholds and exclusions of `.testcoverage.yml`. `app/`
+  and `main.go` are excluded, from the total too: `app/` is covered by router and process tests, which a
+  per-package profile credits to the test's own package, so its numbers would only drag the total down. Raise the
+  thresholds over time, and never lower them to get a green build.
 - **Lint**: the `standard` linters plus `gosec`, complexity limits (`gocyclo` 15, `gocognit` 15, `nestif` 6, all
   skipped in tests), and `nolintlint` set so every `//nolint` names its linter and gives a reason.
 - **License check**: `go-licence-detector` checks every module, indirect ones included, against
-  `zarf/allowedLicenses.json`. Review the list for your project's license. It is pinned in `tools/go.mod`, a
-  separate module that keeps tool dependencies out of the main `go.mod`, and runs through
+  `zarf/allowedLicenses.json`. Review the list for your project's license. It and `go-test-coverage` are pinned in
+  `tools/go.mod`, a separate module that keeps tool dependencies out of the main `go.mod`, and run through
   `go tool -modfile=tools/go.mod`.
 - **Tool pins**: the Makefile pins golangci-lint, goreleaser, shellcheck and typos as `*_VERSION` variables;
   `make tools` downloads their release binaries into `bin/` with the version in the file name, checked against the
