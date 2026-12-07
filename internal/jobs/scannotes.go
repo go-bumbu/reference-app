@@ -38,8 +38,10 @@ func (s *Service) scanNotes(ctx context.Context, log *slog.Logger, prog tempo.Pr
 	if err != nil {
 		return fmt.Errorf("list notes: %w", err)
 	}
-	prog.SetTotal(int64(len(ids)))
+	// stage first: each call publishes a state that a reader can see, and the
+	// total is the count of the scan, not of the listing
 	prog.SetStage("Scanning notes")
+	prog.SetTotal(int64(len(ids)))
 	log.Info("scanning notes", slog.Int("notes", len(ids)))
 	for i, id := range ids {
 		if err := ctx.Err(); err != nil {

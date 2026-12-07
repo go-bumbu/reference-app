@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -35,12 +37,19 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// forEachDB runs fn once per test database, each with a fresh database of its own.
+// dbSeq numbers the databases forEachDB opens. testdbs hands back the same
+// database for the same name, so a name of the test alone would give a test run
+// again (go test -count=N) the schedules and runs of its earlier runs.
+var dbSeq atomic.Int64
+
+// forEachDB runs fn once per test database, each with a fresh database of its
+// own: its name starts with a number no other call gets (a long name is cut at
+// its end, so the number goes first).
 func forEachDB(t *testing.T, fn func(t *testing.T, db *gorm.DB)) {
 	t.Helper()
 	for _, target := range testdbs.DBs() {
 		t.Run(target.DbType(), func(t *testing.T) {
-			fn(t, target.ConnDbName(t.Name()))
+			fn(t, target.ConnDbName(fmt.Sprintf("db%d_%s", dbSeq.Add(1), t.Name())))
 		})
 	}
 }
@@ -194,6 +203,43 @@ func TestScanNotesScansTheTenantsNotes(t *testing.T) {
 			}
 		}
 	})
+}
+
+// progressLog is a tempo.Progress that keeps every state a run publishes, as
+// tempo's reporter forwards each change to its sink, where a reader can see it.
+type progressLog struct {
+	state Progress
+	seen  []Progress
+}
+
+func (p *progressLog) publish()            { p.seen = append(p.seen, p.state) }
+func (p *progressLog) SetTotal(n int64)    { p.state.Total = n; p.publish() }
+func (p *progressLog) Set(n int64)         { p.state.Done = n; p.publish() }
+func (p *progressLog) SetStage(msg string) { p.state.Stage = msg; p.publish() }
+
+func (p *progressLog) Inc(n int64) int64 {
+	p.state.Done += n
+	p.publish()
+	return p.state.Done
+}
+
+// A reader of a run's progress never sees the count of the notes under the
+// stage that lists them: the scan publishes its stage before its total.
+func TestScanNotesPublishesTheTotalUnderItsStage(t *testing.T) {
+	t.Parallel()
+	svc := &Service{notes: someNotes, scanNote: (&recorder{}).scan}
+	prog := &progressLog{}
+	if err := svc.scanNotes(context.Background(), slog.New(slog.DiscardHandler), prog, acme.TenantID); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range prog.seen {
+		if p.Total != 0 && p.Stage != "Scanning notes" {
+			t.Errorf("published %+v: a total of notes under another stage", p)
+		}
+	}
+	if want := (Progress{Done: 3, Total: 3, Stage: "Scanning notes"}); prog.state != want {
+		t.Errorf("last progress: got %+v, want %+v", prog.state, want)
+	}
 }
 
 func logText(lines []LogLine) string {
