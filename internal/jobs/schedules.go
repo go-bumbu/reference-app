@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -16,6 +17,13 @@ import (
 
 // MaxCronLen caps the length of a cron expression.
 const MaxCronLen = 100
+
+// MaxCronYear is the last year the year field of a cron may name. The
+// scheduler keeps fire times as int64 Unix nanoseconds, which end on
+// 2262-04-11: a later fire time wraps around to a wrong one (2263 to 1678,
+// 3940 to 2186), though the quartz parser takes years up to 3940. Past
+// 2262-04-11 no cron fires correctly, with a year field or without one.
+const MaxCronYear = 2262
 
 // neverFires is the ValidationError message of an enabled schedule whose cron
 // never fires again: every date it names has passed, as with a year field of
@@ -33,7 +41,7 @@ type Schedule struct {
 	Job string
 	// Cron is the stored Quartz form (seconds first): 6 fields, or 7 with a
 	// year field (`*`, `?`, or a number, list, range or step of years from
-	// 1970 to 3940). A year that has passed never fires. Create and Update
+	// 1970 to MaxCronYear, 2262). A year that has passed never fires. Create and Update
 	// refuse a cron whose dates have all passed on an enabled schedule, but an
 	// enabled schedule's last date can pass after it was saved: see NextRunAt.
 	Cron    string
@@ -247,11 +255,12 @@ func (s *Service) ownedSchedule(ctx context.Context, a Actor, job, id string) (s
 }
 
 // validateCron checks a cron expression and returns its stored Quartz form: 6
-// fields, or 7 when it has the optional year field. The quartz parser takes
-// years from 1970 to 3940 and rejects one outside them, such as 1969; past
-// years in that range are kept (a year that has passed never fires). Besides
-// being valid, it must fire at most once a minute: the seconds field is one
-// number. A tenant cannot keep the shared workers busy every second.
+// fields, or 7 when it has the optional year field. The year field takes years
+// from 1970 to MaxCronYear: the quartz parser rejects one before 1970, such as
+// 1969, and checkCronYears one after MaxCronYear; past years in that range are
+// kept (a year that has passed never fires). Besides being valid, it must fire
+// at most once a minute: the seconds field is one number. A tenant cannot keep
+// the shared workers busy every second.
 func validateCron(expr string) (string, error) {
 	expr = strings.TrimSpace(expr)
 	switch {
@@ -274,7 +283,28 @@ func validateCron(expr string) (string, error) {
 	if strings.Trim(seconds, "0123456789") != "" {
 		return "", &ValidationError{Field: "cron", Msg: "may fire at most once a minute: the seconds field must be one number"}
 	}
+	if fields := strings.Fields(cron); len(fields) == 7 && !yearsFit(fields[6]) {
+		return "", &ValidationError{Field: "cron", Msg: fmt.Sprintf("the year field must name years up to %d only", MaxCronYear)}
+	}
 	return cron, nil
+}
+
+// yearsFit reports whether every year a valid Quartz year field names is at
+// most MaxCronYear: each number of it, alone, in a list, or as either end of a
+// range. A step with no end (`2027/2`, `*/5`) names no last year: like `*`, it
+// runs on to MaxCronYear, as a cron with no year field does, so only its start
+// counts. The quartz parser has checked the syntax and the lower bound.
+func yearsFit(field string) bool {
+	for part := range strings.SplitSeq(field, ",") {
+		years, _, _ := strings.Cut(part, "/")
+		from, to, _ := strings.Cut(years, "-")
+		for _, y := range []string{from, to} {
+			if n, err := strconv.Atoi(y); err == nil && n > MaxCronYear {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // toSchedule maps a tempo schedule onto a Schedule. Its times are truncated to

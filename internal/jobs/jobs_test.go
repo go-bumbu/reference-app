@@ -514,8 +514,8 @@ func TestScheduleValidation(t *testing.T) {
 		ctx := context.Background()
 		for _, cron := range []string{
 			"", "  ", "not a cron", "* * * * * *", "*/10 * * * * *", "* * * * * * 2030",
-			// the year field takes 1970 to 3940 only
-			"0 0 3 * * * 1969", "0 0 3 * * * 3941",
+			// the year field takes 1970 to 2262 only
+			"0 0 3 * * * 1969", "0 0 3 * * * 2263", "0 0 3 * * * 3941",
 			strings.Repeat("1", MaxCronLen+1),
 		} {
 			var verr *ValidationError
@@ -683,7 +683,7 @@ func TestValidateCronNormalizes(t *testing.T) {
 		{in: "0 0 3 * * * 2030", want: "0 0 3 * * * 2030"},
 		{in: "0 0 3 * *  ?  2027-2030", want: "0 0 3 * * ? 2027-2030"},
 		{in: "0 0 3 * * * 2020", want: "0 0 3 * * * 2020"},
-		{in: "0 0 3 * * * 3940", want: "0 0 3 * * * 3940"},
+		{in: "0 0 3 * * * 2262", want: "0 0 3 * * * 2262"},
 		{in: "0 0 3 * * * *", want: "0 0 3 * * * *"},
 		{in: "0 0 3 * * * ?", want: "0 0 3 * * * ?"},
 		{in: "0 0 3 * * * 2027/2", want: "0 0 3 * * * 2027/2"},
@@ -691,6 +691,31 @@ func TestValidateCronNormalizes(t *testing.T) {
 		got, err := validateCron(tc.in)
 		if err != nil || got != tc.want {
 			t.Errorf("validateCron(%q) = %q, %v; want %q", tc.in, got, err, tc.want)
+		}
+	}
+}
+
+// The scheduler keeps fire times as int64 Unix nanoseconds, which end on
+// 2262-04-11: a later time wraps around to one in 1678 to 2262. So the year
+// field takes years up to 2262, and refuses a later one anywhere in it, also at
+// the end of a range that starts earlier, since its later fires would wrap. A
+// step with no end, as `*`, takes every year: it runs to 2262 like a cron with
+// no year field.
+func TestValidateCronYearRange(t *testing.T) {
+	t.Parallel()
+	for _, year := range []string{
+		"2263", "3940", "2263-2300", "2260-2270", "2030,2263", "2260-2270/2", "2263/2", "2263-2264/1",
+	} {
+		var verr *ValidationError
+		if _, err := validateCron("0 0 3 * * * " + year); !errors.As(err, &verr) || verr.Field != "cron" {
+			t.Errorf("year %q: got %v, want a ValidationError on cron", year, err)
+		}
+	}
+	for _, year := range []string{
+		"2262", "2027-2262", "2030,2262", "2260-2262/2", "2027/2", "2262/1", "*/5", "*", "?",
+	} {
+		if _, err := validateCron("0 0 3 * * * " + year); err != nil {
+			t.Errorf("year %q: got %v, want it valid", year, err)
 		}
 	}
 }

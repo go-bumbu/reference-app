@@ -19,6 +19,7 @@ func FuzzValidateCron(f *testing.F) {
 		"30 0  9 * * MON-FRI",
 		" 0  */15 * * 1-5 ",
 		"0 0 12 ? * 0,6",
+		"0 0 3 * * ? 2260-2270",
 		"",
 		"not a cron",
 		"*/10 * * * * *",
