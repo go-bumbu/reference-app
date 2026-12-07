@@ -24,7 +24,8 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webu
 | `make mod-verify` | `go mod download` + `go mod verify`: the module cache matches `go.sum` |
 | `make tidy-check` | `go mod tidy -diff` for `go.mod` and `go -C tools mod tidy -diff` for `tools/go.mod`: fails when either is not tidy |
 | `make go-floor-check` | the `go` line of `go.mod` is not above `GO_FLOOR`, the minimum Go your consumers inherit |
-| `make verify` | mod-verify, tidy-check, go-floor-check, test, license-check, lint, lint-sh, lint-actions, spell, secrets, coverage, spec-lint, ui-test, ui-build |
+| `make check` | the fast gates `CHECK_TARGETS`: tidy-check, lint, test (with `-race`) |
+| `make verify` | every gate, `VERIFY_TARGETS`: mod-verify, go-floor-check, the `CHECK_TARGETS`, license-check, lint-sh, lint-actions, spell, secrets, coverage, spec-lint, ui-test, ui-build |
 | `make fuzz` | every fuzz target for `FUZZTIME` (10s) each; random, so not part of `verify` |
 
 - **Coverage gate: at least 70% per package and 85% in total** across `internal/` and `libs/`, checked by
@@ -61,7 +62,8 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webu
   gitleaks, go-licence-detector, go-test-coverage) go in `tools/go.mod`, spectral's version in `SPECTRAL_VERSION` (run through
   npx), and Node's in `webui/.nvmrc`, which setup-node reads through `node-version-file`. The workflows hold no tool
   version of their own: they run `make tools` and the make targets.
-- `verify` runs every target, collects the failures and fails at the end, so one run reports all of them.
+- `verify` runs every target, collects the failures and fails at the end, so one run reports all of them. `check`
+  runs its shorter list the same way; `verify` does not call `check`, so the tests run once.
 - `make test` writes one cover profile and `make coverage` gates on it, so `verify` runs the suite once.
 - `check-git-clean` (a guard of `make tag`) fails when `git status --porcelain` prints anything, untracked files
   included, and lists the dirty files.

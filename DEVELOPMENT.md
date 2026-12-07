@@ -34,9 +34,11 @@ make tools          # download the pinned tools into bin/
 make spec-lint      # lint the OpenAPI spec with spectral
 make ui-test        # web UI type check and unit tests
 make ui-build       # web UI production build into webui/dist (run make ui-prepare once first)
+make check          # the fast gates: tidy-check, lint (formatting included), tests with -race
 make verify         # the full check: tests, license check, lint, secret scan, coverage gate, spec lint, UI tests, UI build
 ```
 
+Run `make check` while you work: it runs `tidy-check`, `lint` and `make test`, the gates that catch most failures.
 Run `make verify` before opening a PR. It runs every check and fails at the end if any failed, so one run
 reports all of them. CI runs the same `make verify` on every PR, and only on PRs (the `ci` workflow: `make tools`,
 `make ui-prepare`, `make verify`, then `make secrets-range` with the PR base, so a secret added and removed again

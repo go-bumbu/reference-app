@@ -228,18 +228,36 @@ coverage: ## gate per-package and total coverage (thresholds in .testcoverage.ym
 ui-test: ## run the web UI type check and unit tests (needs node)
 	@cd webui && npm test
 
+# The gates of `make check`, the fast run of the pre-commit hook (lefthook.yml): tidy go.mods, lint (formatting
+# included, so no fmt step of its own) and the tests with -race. The gates of `make verify`, the full run of CI and
+# `make tag`: the check gates plus every other gate. verify does not call check: one list each, so the tests run once.
+# coverage reads the cover profile of test, so it comes after it.
+CHECK_TARGETS := tidy-check lint test
+VERIFY_TARGETS := mod-verify go-floor-check $(CHECK_TARGETS) license-check lint-sh lint-actions spell secrets coverage spec-lint ui-test ui-build
+
+# run-gates: run every make target of the list 1 in order, then fail if any failed, so one run reports every failure.
+# 2 names the run in the result line. The + runs the loop under make -n too, as a recipe line naming $(MAKE) runs, so
+# make -n lists the commands of every gate.
+define run-gates
+@+fail=0; \
+for target in $(1); do \
+	echo "==================== make $$target ===================="; \
+	$(MAKE) --no-print-directory $$target || fail=1; \
+done; \
+if [ $$fail -ne 0 ]; then \
+	echo "❌ $(2) failed (see above)"; \
+	exit 1; \
+fi; \
+echo "✅ $(2) passed"
+endef
+
+.PHONY: check
+check: ## run the fast gates (tidy-check, lint, test with -race) of the pre-commit hook; runs every one and fails if any fail
+	$(call run-gates,$(CHECK_TARGETS),check)
+
 .PHONY: verify
-verify: ## run all checks; runs every check and fails if any fail
-	@fail=0; \
-	for target in mod-verify tidy-check go-floor-check test license-check lint lint-sh lint-actions spell secrets coverage spec-lint ui-test ui-build; do \
-		echo "==================== make $$target ===================="; \
-		$(MAKE) --no-print-directory $$target || fail=1; \
-	done; \
-	if [ $$fail -ne 0 ]; then \
-		echo "❌ verify failed (see above)"; \
-		exit 1; \
-	fi; \
-	echo "✅ verify passed"
+verify: ## run all checks (CI and make tag run it); runs every check and fails if any fail
+	$(call run-gates,$(VERIFY_TARGETS),verify)
 
 cover-report: ## generate a coverage report
 	go test -covermode=count -coverpkg=./... -coverprofile cover.out  ./...
