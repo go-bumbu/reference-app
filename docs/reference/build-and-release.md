@@ -40,8 +40,10 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webu
   name the module path, marked `# TODO replace`), and `nolintlint` set so every `//nolint` names its linter and gives a
   reason. The `formatters:` section adds `gofumpt` and `gci` (groups: standard, default, `localmodule`) to the same run,
   so an unformatted file fails `make lint`; `localmodule` reads the module path from `go.mod`, so nothing needs
-  renaming. Set `issues.max-same-issues` and `issues.max-issues-per-linter` to `0`, so a run lists every issue: the
-  defaults hide all but 3 issues with the same text, and every formatter issue has the same text.
+  renaming. Set `issues.max-same-issues` and `issues.max-issues-per-linter` to `0` and `issues.uniq-by-line` to
+  `false`, so a run lists every issue: the defaults hide all but 3 issues with the same text (every formatter issue has
+  the same text), and all but one issue per line (a blank import of a sibling module shows `revive` and hides
+  `depguard`).
 - **License check**: `go-licence-detector` checks every module, indirect ones included, against
   `zarf/allowedLicenses.json`. Review the list for your project's license. It and `go-test-coverage` are pinned in
   `tools/go.mod`, a separate module that keeps tool dependencies out of the main `go.mod`, and run through

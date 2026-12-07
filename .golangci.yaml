@@ -122,6 +122,9 @@ issues:
   # formatter issue has the same text, so a run could show 3 gci files and none of the gofumpt ones.
   max-same-issues: 0
   max-issues-per-linter: 0
+  # false: list every issue of a line. The default (true) keeps one per line, so a blank import of a sibling module
+  # showed revive's blank-imports issue and hid depguard's.
+  uniq-by-line: false
 
 output:
   sort-order:
