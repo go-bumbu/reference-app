@@ -54,11 +54,11 @@ already catalogued with a direction in `TODO.md`. Layering and decisions: [archi
 | Case-insensitive tag names, a unique constraint on sibling names | Not implemented | names are unique among siblings as written; the check runs in the transaction, not as a constraint (Postgres can race two renames) |
 | Build metadata (`version`, `GET /info`) | Implemented | `app/metainfo`, set by goreleaser `-ldflags` |
 | Release: zips, debs, container image, UI zip | Implemented | goreleaser — [releasing.md](releasing.md) |
+| Tool versions pinned in one place, shared by local make and CI | Implemented | `Makefile` vars (`make tools` → checksum-checked `bin/`), `tools/go.mod` via `go tool -modfile`, `webui/.nvmrc` — [DEVELOPMENT.md](../../DEVELOPMENT.md) → "Tools", [testing.md](testing.md) |
 | docker compose setup | Not implemented | `TODO.md` → "pending" |
 | Layer rules enforced in lint | Not implemented | `.go-deps-view.config` only visualizes; depguard planned in `TODO.md` |
 
 ## Not implemented (catalogued in TODO.md)
 
-`TODO.md` → "Verify and code quality" holds the chosen direction for: a formatting gate, pinning
-tool versions in one place, CI calling the same make targets, `go-test-coverage` instead of the awk parser,
+`TODO.md` → "Verify and code quality" holds the chosen direction for: a formatting gate, CI calling the same make targets, `go-test-coverage` instead of the awk parser,
 `govulncheck`, extra linters, and workflow / secret / spelling checks. Implement from there; do not redesign them.
