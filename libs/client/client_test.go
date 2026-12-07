@@ -141,7 +141,7 @@ func TestUnauthorized(t *testing.T) {
 	if !errors.Is(err, ErrUnauthorized) {
 		t.Fatalf("got %v, want ErrUnauthorized", err)
 	}
-	var p *Problem
+	var p *ProblemError
 	if !errors.As(err, &p) || p.Slug() != "unauthorized" || p.Detail != "authentication required" {
 		t.Errorf("problem: got %+v", p)
 	}
@@ -289,7 +289,7 @@ func TestValidationProblem(t *testing.T) {
 	if !errors.Is(err, ErrValidation) {
 		t.Fatalf("got %v, want ErrValidation", err)
 	}
-	var p *Problem
+	var p *ProblemError
 	if !errors.As(err, &p) || len(p.Errors) != 1 || p.Errors[0].Pointer != "/title" {
 		t.Errorf("problem: got %+v", p)
 	}
@@ -300,9 +300,9 @@ func TestValidationProblem(t *testing.T) {
 func TestNonProblemError(t *testing.T) {
 	c, _ := newTestClient(t)
 	_, err := c.GetNote(context.Background(), "proxy-down")
-	var p *Problem
+	var p *ProblemError
 	if !errors.As(err, &p) {
-		t.Fatalf("got %v, want a *Problem", err)
+		t.Fatalf("got %v, want a *ProblemError", err)
 	}
 	if p.Status != http.StatusBadGateway || p.Title != "Bad Gateway" {
 		t.Errorf("got status %d title %q", p.Status, p.Title)
@@ -318,7 +318,7 @@ func TestNonProblemError(t *testing.T) {
 func TestDecodeError(t *testing.T) {
 	c, _ := newTestClient(t)
 	_, err := c.GetNote(context.Background(), "garbled")
-	var p *Problem
+	var p *ProblemError
 	if err == nil || errors.As(err, &p) {
 		t.Fatalf("got %v, want a decode error", err)
 	}

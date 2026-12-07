@@ -59,7 +59,7 @@ app such a file once the spec grows):
    - Map errors: decode error → `400 bad_request`; `ErrNotFound` → `404 not_found`; `*ValidationError` →
      `WriteValidation` with pointer `/<field>` → `422`; anything else → log, then `500 internal`.
    - On create, answer `201` with a `Location` header.
-4. **Route** in `attachApiV0`: register it with `r.Path(prefix + path).Methods(...)`, on the root router with its
+4. **Route** in `attachAPIV0`: register it with `r.Path(prefix + path).Methods(...)`, on the root router with its
    full path. Wrap it in `guard.protect` unless it is meant to be public.
 5. **Contract test**: `TestOpenAPICoversAllRoutes` fails until steps 1 and 4 agree. Add requests to
    `TestOpenAPIResponseContract` for each documented status you can trigger.
@@ -165,12 +165,12 @@ schema match the operation. Copy the file, and point `specPath` and the route wa
 ## Go client (`libs/client`)
 
 Use only the stdlib. `New(baseURL, ...Option)` validates the URL. `WithHTTPClient` and `WithHeader` are the
-options. There is one method per operation, and responses are read up to a 10 MiB limit. Errors are a `*Problem`
+options. There is one method per operation, and responses are read up to a 10 MiB limit. Errors are a `*ProblemError`
 that `errors.Is` matches against `ErrNotFound`, `ErrUnauthorized` and `ErrValidation`. Treat it as the public SDK:
 its exported types are a promise to its users.
 
 ## Versioning
 
-`v0` makes no stability promise. For a breaking `v1`, write a new spec file, an `attachApiV1` with its own prefix,
+`v0` makes no stability promise. For a breaking `v1`, write a new spec file, an `attachAPIV1` with its own prefix,
 its own contract tests and client methods. Also widen `isAPIPath` so the UI catch-all and the problem+json
 404/405 handling cover both versions.

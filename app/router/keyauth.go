@@ -115,8 +115,7 @@ func bearerToken(r *http.Request) (string, bool) {
 
 // forbiddenDetail says what the key cannot do.
 func forbiddenDetail(err error) string {
-	var denied *keyscope.DeniedError
-	if errors.As(err, &denied) {
+	if denied, ok := errors.AsType[*keyscope.DeniedError](err); ok {
 		if denied.Have == keyscope.None {
 			return "this API key has no access to " + denied.Area
 		}

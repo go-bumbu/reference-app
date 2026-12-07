@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -280,12 +281,7 @@ func (s *Service) ShutDown(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// definition returns the job of the catalogue with the given name.
-func (s *Service) definition(name string) (definition, bool) {
-	for _, d := range s.defs {
-		if d.name == name {
-			return d, true
-		}
-	}
-	return definition{}, false
+// hasDefinition reports whether the catalogue has a job with the given name.
+func (s *Service) hasDefinition(name string) bool {
+	return slices.ContainsFunc(s.defs, func(d definition) bool { return d.name == name })
 }

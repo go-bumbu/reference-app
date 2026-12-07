@@ -56,7 +56,7 @@ func TestServeHTTPForceClosesStuckHandler(t *testing.T) {
 	handlerCtxErr := make(chan error, 1)
 	srv := &http.Server{
 		Addr: freeAddr(t),
-		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		Handler: http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 			close(entered)
 			select {
 			case <-r.Context().Done():

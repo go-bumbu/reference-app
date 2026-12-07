@@ -165,7 +165,7 @@ func (s *Service) checkJob(a Actor, job string) error {
 	if a.TenantID == "" {
 		return ErrNoTenant
 	}
-	if _, ok := s.definition(job); !ok {
+	if !s.hasDefinition(job) {
 		return ErrJobNotFound
 	}
 	return nil

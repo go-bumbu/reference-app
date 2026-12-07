@@ -127,14 +127,14 @@ func (m apiMount) protected(method, path string, rule keyscope.Rule, h http.Hand
 	}
 }
 
-// attachApiV0 mounts the /api/v0 routes. Every route here must be documented in
+// attachAPIV0 mounts the /api/v0 routes. Every route here must be documented in
 // docs/openapi/api-v0.yaml, with the API key scope its rule declares;
 // TestOpenAPICoversAllRoutes and TestOpenAPIKeyScopes enforce both.
 //
 // Routes are public unless mounted with protected, which authenticates the
 // caller and puts its tenant and user on the request context. Each protected
 // route states, on its own line, whether an API key may use it.
-func attachApiV0(m apiMount, notes handlers.NotesService, tags handlers.TagsService, jobs handlers.JobsService,
+func attachAPIV0(m apiMount, notes handlers.NotesService, tags handlers.TagsService, jobs handlers.JobsService,
 	apiKeys handlers.APIKeysService, problems *problemjson.Writer, logger *slog.Logger,
 ) {
 	var (

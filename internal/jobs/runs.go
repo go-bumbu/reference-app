@@ -74,7 +74,7 @@ func (s *Service) Trigger(ctx context.Context, a Actor, job string) (run Run, re
 	if a.TenantID == "" {
 		return Run{}, false, ErrNoTenant
 	}
-	if _, ok := s.definition(job); !ok {
+	if !s.hasDefinition(job) {
 		return Run{}, false, ErrJobNotFound
 	}
 	info, reused, err := s.enqueue(job, a.TenantID)
@@ -145,7 +145,7 @@ func (s *Service) Runs(ctx context.Context, a Actor) ([]Run, error) {
 	})
 	out := make([]Run, 0, len(tasks))
 	for _, t := range tasks {
-		if _, ok := s.definition(t.Name); ok && tenantOf(t.Params) == a.TenantID {
+		if s.hasDefinition(t.Name) && tenantOf(t.Params) == a.TenantID {
 			out = append(out, s.toRun(ctx, t))
 		}
 	}
@@ -218,7 +218,7 @@ func (s *Service) ownedTask(a Actor, id string) (tempo.TaskInfo, error) {
 	if err != nil {
 		return tempo.TaskInfo{}, fmt.Errorf("read run: %w", err)
 	}
-	if _, ok := s.definition(t.Name); !ok || tenantOf(t.Params) != a.TenantID {
+	if !s.hasDefinition(t.Name) || tenantOf(t.Params) != a.TenantID {
 		return tempo.TaskInfo{}, ErrRunNotFound
 	}
 	return t, nil

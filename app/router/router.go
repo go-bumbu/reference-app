@@ -127,7 +127,7 @@ func newRoutes(cfg Cfg) (*mux.Router, map[string]keyscope.Rule, error) {
 		m.keys = &keyGuard{keys: cfg.APIKeys, owners: cfg.KeyOwners, scopes: m.scopes, problems: problems, logger: logger}
 		apiKeys = cfg.APIKeys
 	}
-	attachApiV0(m, cfg.Notes, cfg.Tags, cfg.Jobs, apiKeys, problems, logger)
+	attachAPIV0(m, cfg.Notes, cfg.Tags, cfg.Jobs, apiKeys, problems, logger)
 	if err := m.scopes.Err(); err != nil {
 		return nil, nil, fmt.Errorf("router: API key rules: %w", err)
 	}

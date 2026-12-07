@@ -106,7 +106,7 @@ not a positive int64 names no tag: `404`. A tenant holds at most `notes.MaxTagsP
 1. Edit the spec; run `make spec-lint`.
 2. Add the module method (business rules, typed errors) — [database.md](database.md).
 3. Add the handler in `app/router/handlers/<area>.go`: extend the consumer-side interface, map wire structs.
-4. Mount it in `attachApiV0` with `m.protected(method, path, rule, handler)`, or `m.public` for a public one. `rule`
+4. Mount it in `attachAPIV0` with `m.protected(method, path, rule, handler)`, or `m.public` for a public one. `rule`
    is what an API key needs: `keyscope.Closed()` unless the route is meant for scripts, else `keyscope.Area("<area>")`
    (a new area becomes grantable by being declared). Mirror it in the spec (`security`, `x-api-key-scope`, `403`);
    `TestOpenAPIKeyScopes` fails when they disagree.
@@ -124,7 +124,7 @@ body is validated against its schema.
 ## Go client (`libs/client`)
 
 Hand-written against the spec, stdlib only, shares no types with the server. API failures come back as
-`*client.Problem`, matching `client.ErrNotFound`, `ErrUnauthorized`, `ErrForbidden`, `ErrValidation`, `ErrConflict`
+`*client.ProblemError`, matching `client.ErrNotFound`, `ErrUnauthorized`, `ErrForbidden`, `ErrValidation`, `ErrConflict`
 and `ErrQueueFull` with `errors.Is`. `RunJob` reports a `200` (a run already in flight) as `reused`.
 `WithHeader` lets development code play the trusted proxy; `WithAPIKey` sends a key to `/api/key/v0` instead.
 

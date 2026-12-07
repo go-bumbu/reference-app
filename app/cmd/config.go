@@ -37,7 +37,8 @@ type Env struct {
 
 // serverCfg configures the main HTTP server.
 type serverCfg struct {
-	BindIp string
+	// BindIP keeps the config key BindIp (and the env var REFAPP_SERVER_BINDIP).
+	BindIP string `config:"BindIp"`
 	Port   int
 	// TrustedProxies are the CIDRs or bare IPs of the reverse proxies in front
 	// of the server. The request log takes the client ip from X-Forwarded-For,
@@ -48,19 +49,20 @@ type serverCfg struct {
 }
 
 func (c serverCfg) Addr() string {
-	return listenAddr(c.BindIp, c.Port)
+	return listenAddr(c.BindIP, c.Port)
 }
 
 // obsCfg configures the observability server (metrics, health, ready).
 // Enabled false means the server is never started at all.
 type obsCfg struct {
 	Enabled bool
-	BindIp  string
-	Port    int
+	// BindIP keeps the config key BindIp (and the env var REFAPP_OBSERVABILITY_BINDIP).
+	BindIP string `config:"BindIp"`
+	Port   int
 }
 
 func (c obsCfg) Addr() string {
-	return listenAddr(c.BindIp, c.Port)
+	return listenAddr(c.BindIP, c.Port)
 }
 
 // authCfg selects how requests are authenticated; see router.AuthCfg.
@@ -201,12 +203,12 @@ func resolveConfigFile(flagValue string, searchPaths []string) (path string, man
 // defaultCfg represents the basic set of sensible defaults
 var defaultCfg = AppCfg{
 	Server: serverCfg{
-		BindIp: "",
+		BindIP: "",
 		Port:   8080,
 	},
 	Obs: obsCfg{
 		Enabled: false,
-		BindIp:  "",
+		BindIP:  "",
 		Port:    9090,
 	},
 	DB: dbCfg{

@@ -18,6 +18,16 @@ linters:
     - sqlclosecheck # sql.Rows or sql.Stmt never closed
     - forcetypeassert # a type assertion without the ok result
     - exhaustive # a switch over an enum that misses a value
+    # idiom and modern go
+    - gocritic # bug-prone and non-idiomatic code: the default checks plus the diagnostic tag (see settings)
+    - revive # golint's successor: the default rules (see settings)
+    - modernize # code a newer go release writes shorter: min/max, slices, maps, range over int, new(expr)
+    - intrange # a counting for loop that can range over an int
+    - perfsprint # fmt.Sprintf or fmt.Errorf where a plain concatenation, strconv or errors.New does
+    - usestdlibvars # a literal where net/http names a constant (methods, status codes)
+    - unconvert # a conversion to the type the value already has
+    - unparam # a parameter that always gets the same value, or a result never used
+    - errname # error types named XxxError, sentinel errors named ErrXxx
 
   # table-driven tests are naturally branchy: skip complexity linters on test files
   exclusions:
@@ -42,6 +52,19 @@ linters:
       min-complexity: 15  # Default: 30 (but we recommend 10-20)
     nestif:
       min-complexity: 6   # Default: 5
+    gocritic:
+      # the default checks plus the diagnostic tag (likely bugs); performance gives unbenchmarked micro-optimisations
+      # and style is taste
+      enabled-tags:
+        - diagnostic
+    revive:
+      enable-default-rules: true
+      rules:
+        # doc comments on exported names and packages: turned on by a separate change that writes them
+        - name: exported
+          disabled: true
+        - name: package-comments
+          disabled: true
 
 # `golangci-lint run` (make lint) reports unformatted files as issues; `golangci-lint fmt` (make fmt) rewrites them.
 formatters:

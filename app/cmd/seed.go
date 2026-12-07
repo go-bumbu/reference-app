@@ -23,7 +23,7 @@ func seedCmd() *cobra.Command {
 		Long: fmt.Sprintf("seed adds a demo tag tree and notes for user %q of tenant %q, the identity of auth "+
 			"method none, to the configured database. It is not idempotent: every run adds the demo data again.",
 			router.DefaultUser, router.DefaultTenant),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runSeed(cmd.Context(), configFile)
 		},
 	}

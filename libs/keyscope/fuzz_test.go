@@ -35,8 +35,7 @@ func FuzzParse(f *testing.F) {
 		}
 		grant, err := g.Parse(scopes)
 		if err != nil {
-			var pe *ParseError
-			if !errors.As(err, &pe) {
+			if _, ok := errors.AsType[*ParseError](err); !ok {
 				t.Fatalf("Parse(%q): got %T %v, want a *ParseError", scopes, err, err)
 			}
 			return

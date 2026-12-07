@@ -98,10 +98,10 @@ type keyBody struct {
 	Token      string     `json:"token"`
 }
 
-// createKey creates a key through the session API, as the user of the tenant.
-func createKey(t *testing.T, h http.Handler, tenant, user, body string) keyBody {
+// createKey creates a key through the session API, as alice of tenant acme.
+func createKey(t *testing.T, h http.Handler, body string) keyBody {
 	t.Helper()
-	rec := do(h, request(t, http.MethodPost, "/api-keys", body, "", as(tenant, user)))
+	rec := do(h, request(t, http.MethodPost, "/api-keys", body, "", as("acme", "alice")))
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("create key: got %d: %s", rec.Code, rec.Body.String())
 	}
@@ -119,7 +119,7 @@ func TestAPIKeyLifecycle(t *testing.T) {
 	d := newDeps(t)
 	h := newKeyRouter(t, d, newKeyService(t, d), false)
 
-	k := createKey(t, h, "acme", "alice", `{"name":" ci bot ","scopes":["notes:write"]}`)
+	k := createKey(t, h, `{"name":" ci bot ","scopes":["notes:write"]}`)
 	if !strings.HasPrefix(k.Token, testKeyPrefix+"_") || k.Name != "ci bot" || !k.Usable ||
 		len(k.Scopes) != 1 || k.Scopes[0] != "notes:write" {
 		t.Fatalf("created key: %+v", k)
@@ -188,7 +188,7 @@ func TestAPIKeyBadKeysLookAlike(t *testing.T) {
 	d := newDeps(t)
 	keys := newKeyService(t, d)
 	h := newKeyRouter(t, d, keys, false)
-	good := createKey(t, h, "acme", "alice", `{"name":"k","scopes":["notes:read"]}`)
+	good := createKey(t, h, `{"name":"k","scopes":["notes:read"]}`)
 	alice := d.actorFor(t, "acme", "alice")
 
 	gone, _, err := keys.Mint("0000000000000000", "orphan", []string{"notes:read"}, nil, pat.HashOnly)
@@ -253,8 +253,8 @@ func TestAPIKeyBadKeysLookAlike(t *testing.T) {
 func TestAPIKeyScopePolicy(t *testing.T) {
 	d := newDeps(t)
 	h := newKeyRouter(t, d, newKeyService(t, d), false)
-	read := createKey(t, h, "acme", "alice", `{"name":"reader","scopes":["notes:read"]}`)
-	write := createKey(t, h, "acme", "alice", `{"name":"writer","scopes":["notes:write"]}`)
+	read := createKey(t, h, `{"name":"reader","scopes":["notes:read"]}`)
+	write := createKey(t, h, `{"name":"writer","scopes":["notes:write"]}`)
 
 	tests := []struct {
 		name       string
@@ -318,7 +318,7 @@ func TestAPIKeyScopePolicy(t *testing.T) {
 func TestAPIKeyMountsStayApart(t *testing.T) {
 	d := newDeps(t)
 	h := newKeyRouter(t, d, newKeyService(t, d), false)
-	k := createKey(t, h, "acme", "alice", `{"name":"k","scopes":["notes:read"]}`)
+	k := createKey(t, h, `{"name":"k","scopes":["notes:read"]}`)
 
 	// a forged identity next to a key changes nothing: the key's owner it is
 	req := keyRequest(t, http.MethodGet, "/me", "", k.Token)
@@ -348,7 +348,7 @@ func TestAPIKeyTenantIsolation(t *testing.T) {
 	var note struct{ ID string }
 	_ = json.Unmarshal(created.Body.Bytes(), &note)
 
-	k := createKey(t, h, "acme", "alice", `{"name":"k","scopes":["notes:write"]}`)
+	k := createKey(t, h, `{"name":"k","scopes":["notes:write"]}`)
 	if rec := do(h, keyRequest(t, http.MethodGet, "/notes/"+note.ID, "", k.Token)); rec.Code != http.StatusNotFound {
 		t.Errorf("another tenant's note: got %d, want 404", rec.Code)
 	}
@@ -401,7 +401,7 @@ func TestAPIKeyCreateValidation(t *testing.T) {
 	}
 
 	t.Run("default expiry is a year", func(t *testing.T) {
-		k := createKey(t, h, "acme", "alice", `{"name":"n","scopes":["notes:read"]}`)
+		k := createKey(t, h, `{"name":"n","scopes":["notes:read"]}`)
 		want := time.Now().Add(365 * 24 * time.Hour)
 		if k.ExpiresAt == nil || k.ExpiresAt.Sub(want).Abs() > time.Minute {
 			t.Errorf("expiresAt: got %v, want about %v", k.ExpiresAt, want)
@@ -409,7 +409,7 @@ func TestAPIKeyCreateValidation(t *testing.T) {
 	})
 	t.Run("explicit expiry is kept", func(t *testing.T) {
 		at := time.Now().Add(48 * time.Hour).UTC().Truncate(time.Second)
-		k := createKey(t, h, "acme", "alice", `{"name":"n","scopes":["notes:read"],"expiresAt":"`+at.Format(time.RFC3339)+`"}`)
+		k := createKey(t, h, `{"name":"n","scopes":["notes:read"],"expiresAt":"`+at.Format(time.RFC3339)+`"}`)
 		if k.ExpiresAt == nil || !k.ExpiresAt.Equal(at) {
 			t.Errorf("expiresAt: got %v, want %v", k.ExpiresAt, at)
 		}
@@ -420,7 +420,7 @@ func TestAPIKeyLimit(t *testing.T) {
 	d := newDeps(t)
 	h := newKeyRouter(t, d, newKeyService(t, d), false)
 	for i := range 25 { // pat's default limit per user
-		createKey(t, h, "acme", "alice", `{"name":"k`+strconv.Itoa(i)+`","scopes":["notes:read"]}`)
+		createKey(t, h, `{"name":"k`+strconv.Itoa(i)+`","scopes":["notes:read"]}`)
 	}
 	rec := do(h, request(t, http.MethodPost, "/api-keys", `{"name":"one too many","scopes":["notes:read"]}`, "", as("acme", "alice")))
 	if rec.Code != http.StatusConflict {
@@ -522,8 +522,8 @@ func TestOpenAPIKeyContract(t *testing.T) {
 		t.Run("production="+strconv.FormatBool(production), func(t *testing.T) {
 			d := newDeps(t)
 			h := newKeyRouter(t, d, newKeyService(t, d), production)
-			read := createKey(t, h, "acme", "alice", `{"name":"reader","scopes":["notes:read"]}`)
-			doomed := createKey(t, h, "acme", "alice", `{"name":"doomed","scopes":["notes:write"]}`)
+			read := createKey(t, h, `{"name":"reader","scopes":["notes:read"]}`)
+			doomed := createKey(t, h, `{"name":"doomed","scopes":["notes:write"]}`)
 			alice := as("acme", "alice")
 
 			type kase struct {

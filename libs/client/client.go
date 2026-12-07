@@ -6,7 +6,7 @@
 // contract between them (app/router's client test runs it against the real
 // router to keep both honest).
 //
-// Errors returned by the API are *Problem values (RFC 9457); compare them with
+// Errors returned by the API are *ProblemError values (RFC 9457); compare them with
 // errors.Is against ErrNotFound, ErrUnauthorized, ErrForbidden, ErrValidation,
 // ErrConflict and ErrQueueFull, or use errors.As for the details.
 //
@@ -21,6 +21,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
 	"slices"
@@ -210,7 +211,7 @@ func (c *Client) GetNote(ctx context.Context, id string) (Note, error) {
 }
 
 // CreateNote creates a note in the caller's tenant; input breaking a rule is
-// ErrValidation, with the failing fields in Problem.Errors.
+// ErrValidation, with the failing fields in ProblemError.Errors.
 func (c *Client) CreateNote(ctx context.Context, in NoteInput) (Note, error) {
 	var out Note
 	err := c.do(ctx, http.MethodPost, "/notes", in, http.StatusCreated, &out)
@@ -289,7 +290,7 @@ func tagPath(id uint) string {
 }
 
 // do sends the request and decodes a wantStatus response into out; any other
-// status becomes a *Problem. path must already be escaped.
+// status becomes a *ProblemError. path must already be escaped.
 func (c *Client) do(ctx context.Context, method, path string, body any, wantStatus int, out any) error {
 	_, err := c.call(ctx, method, path, body, out, wantStatus)
 	return err
@@ -303,7 +304,7 @@ func (c *Client) call(ctx context.Context, method, path string, body, out any, w
 		return 0, err
 	}
 	if !slices.Contains(want, resp.status) {
-		return 0, newProblem(resp)
+		return 0, newProblemError(resp)
 	}
 	if out == nil { // a response without a body, e.g. 204
 		return resp.status, nil
@@ -336,9 +337,7 @@ func (c *Client) send(ctx context.Context, method, path string, body any, accept
 	if err != nil {
 		return response{}, fmt.Errorf("client: build request: %w", err)
 	}
-	for k, v := range c.headers {
-		req.Header[k] = v
-	}
+	maps.Copy(req.Header, c.headers)
 	req.Header.Set("Accept", accept)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -356,7 +355,7 @@ func (c *Client) send(ctx context.Context, method, path string, body any, accept
 	return response{status: resp.StatusCode, contentType: resp.Header.Get("Content-Type"), body: data}, nil
 }
 
-// Sentinel errors a *Problem matches with errors.Is, by status code.
+// Sentinel errors a *ProblemError matches with errors.Is, by status code.
 var (
 	ErrUnauthorized = errors.New("unauthorized")
 	ErrNotFound     = errors.New("not found")
@@ -368,10 +367,10 @@ var (
 	ErrQueueFull = errors.New("job queue full")
 )
 
-// Problem is an error response of the API: an RFC 9457 problem details body,
+// ProblemError is an error response of the API: an RFC 9457 problem details body,
 // or, when the response is not one (e.g. a proxy's error page), the status
 // with the start of the body as Detail.
-type Problem struct {
+type ProblemError struct {
 	Type      string       `json:"type"`
 	Title     string       `json:"title"`
 	Status    int          `json:"status"`
@@ -388,7 +387,7 @@ type FieldError struct {
 	Detail  string `json:"detail"`
 }
 
-func (p *Problem) Error() string {
+func (p *ProblemError) Error() string {
 	msg := fmt.Sprintf("api error %d", p.Status)
 	if p.Title != "" {
 		msg += " " + p.Title
@@ -400,7 +399,7 @@ func (p *Problem) Error() string {
 }
 
 // Is maps the status code onto the package's sentinel errors.
-func (p *Problem) Is(target error) bool {
+func (p *ProblemError) Is(target error) bool {
 	switch target {
 	case ErrUnauthorized:
 		return p.Status == http.StatusUnauthorized
@@ -419,16 +418,16 @@ func (p *Problem) Is(target error) bool {
 }
 
 // Slug is the stable last path segment of Type, e.g. "not_found".
-func (p *Problem) Slug() string {
+func (p *ProblemError) Slug() string {
 	return p.Type[strings.LastIndex(p.Type, "/")+1:]
 }
 
 // maxDetailLen bounds the Detail taken from a body that is not problem+json.
 const maxDetailLen = 512
 
-// newProblem builds the *Problem of an error response.
-func newProblem(resp response) *Problem {
-	p := &Problem{}
+// newProblemError builds the *ProblemError of an error response.
+func newProblemError(resp response) *ProblemError {
+	p := &ProblemError{}
 	if strings.HasPrefix(resp.contentType, "application/problem+json") {
 		_ = json.Unmarshal(resp.body, p) // a broken body still yields the status below
 	} else {

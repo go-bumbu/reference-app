@@ -117,7 +117,7 @@ func (c *Client) JobRunLog(ctx context.Context, id string, tail int) (string, er
 		return "", err
 	}
 	if resp.status != http.StatusOK {
-		return "", newProblem(resp)
+		return "", newProblemError(resp)
 	}
 	return string(resp.body), nil
 }
