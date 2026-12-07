@@ -10,8 +10,10 @@ how to build another app from this one.
 
 ## Prerequisites
 
-- Go 1.26.0 or newer (the `go` line of `go.mod`). An older Go 1.26 patch switches by itself to the `toolchain` line
-  of `go.mod`, the Go CI and the release build with (the go command downloads it; `GOTOOLCHAIN=auto`, the default)
+- Go 1.21 or newer. A Go from 1.21 up to the `toolchain` line of `go.mod`, the Go CI and the release build with,
+  switches by itself to that line (the go command downloads it; `GOTOOLCHAIN=auto`, the default). A newer Go is used
+  as-is; set `GOTOOLCHAIN` to the line (today `GOTOOLCHAIN=go1.26.11`) to reproduce CI. `make vuln` sets
+  `GOTOOLCHAIN` to the line itself, so the installed Go does not change its result
 - Node (the version in `webui/.nvmrc`, `nvm use` reads it) and npm, for the web UI and the spec lint
 - curl, tar, and sha256sum or shasum, for `make tools`
 - docker, only for `make test-alldbs`
