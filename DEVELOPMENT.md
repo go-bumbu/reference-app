@@ -13,7 +13,6 @@ how to build another app from this one.
 - Go 1.26 (from `go.mod`)
 - Node 22 and npm, for the web UI and the spec lint
 - [golangci-lint](https://github.com/golangci/golangci-lint) v2 (CI pins v2.13.2)
-- [go-licence-detector](https://github.com/elastic/go-licence-detector) (CI uses v0.10.0)
 - [goreleaser](https://goreleaser.com), for `make build`
 - docker, only for `make test-alldbs`
 

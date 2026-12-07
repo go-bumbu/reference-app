@@ -1,6 +1,6 @@
 # Build and release — verify gates, CI and release process, goreleaser, deb, container image
 
-How a new app checks its quality and ships. Copy the `Makefile`, `.golangci.yaml`, `.spectral.yaml`,
+How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `.golangci.yaml`, `.spectral.yaml`,
 `zarf/allowedLicenses.json`, `.github/workflows/{go,webui,release,fuzz}.yml`, both `.goreleaser*.yaml` files and
 `zarf/{packaging,docker}/`. Then apply the renames in [README.md](README.md). Background:
 [../agents/testing.md](../agents/testing.md) and [../agents/releasing.md](../agents/releasing.md).
@@ -24,7 +24,9 @@ How a new app checks its quality and ships. Copy the `Makefile`, `.golangci.yaml
 - **Lint**: the `standard` linters plus `gosec`, complexity limits (`gocyclo` 15, `gocognit` 15, `nestif` 6, all
   skipped in tests), and `nolintlint` set so every `//nolint` names its linter and gives a reason.
 - **License check**: `go-licence-detector` checks every module, indirect ones included, against
-  `zarf/allowedLicenses.json`. Review the list for your project's license.
+  `zarf/allowedLicenses.json`. Review the list for your project's license. It is pinned in `tools/go.mod`, a
+  separate module that keeps tool dependencies out of the main `go.mod`, and runs through
+  `go tool -modfile=tools/go.mod`.
 - `verify` runs every target, collects the failures and fails at the end, so one run reports all of them.
 - `make test` writes one cover profile and `make coverage` gates on it, so `verify` runs the suite once.
 - `check-git-clean` (a guard of `make tag`) fails when `git status --porcelain` prints anything, untracked files

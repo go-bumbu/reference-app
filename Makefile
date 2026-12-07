@@ -54,9 +54,15 @@ fuzz: ## run every fuzz target for FUZZTIME each (random, not part of verify)
 spec-lint: ## lint the OpenAPI spec against .spectral.yaml (needs node/npx)
 	@npx -y @stoplight/spectral-cli@6.15.0 lint docs/openapi/api-v0.yaml --ruleset .spectral.yaml --fail-severity=warn
 
+# Go tools pinned in tools/go.mod, a separate module so the main go.mod gets no tool dependencies. -modfile reads the
+# tool versions from tools/go.mod but keeps the repo root as the working directory, so relative paths still work.
+# Change the tools with `go -C tools get -tool <module>@<version>` and `go -C tools mod tidy`, never with -modfile from
+# the root: with -modfile the module root stays the repo root, so tidy and get would act on the main module's packages.
+GO_TOOL := go tool -modfile=tools/go.mod
+
+# go-licence-detector (https://github.com/elastic/go-licence-detector) is pinned in tools/go.mod.
 license-check: ## check for invalid licenses
-	# depends on : https://github.com/elastic/go-licence-detector
-	@go list -m -mod=readonly  -json all  | go-licence-detector -includeIndirect -rules zarf/allowedLicenses.json
+	@go list -m -mod=readonly  -json all  | $(GO_TOOL) go-licence-detector -includeIndirect -rules zarf/allowedLicenses.json
 
 # go mod verify skips modules that are not in the module cache, so download them first (a cold CI cache would check nothing).
 .PHONY: mod-verify

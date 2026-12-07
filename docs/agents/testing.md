@@ -30,7 +30,10 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
   once; a package with no data in the profile fails. If a package falls below, write the missing tests — never lower the
   threshold or exclude the package.
 - **License check**: `go-licence-detector` against `zarf/allowedLicenses.json`, indirect dependencies included. A new
-  dependency with a license outside the list fails; ask before widening the list.
+  dependency with a license outside the list fails; ask before widening the list. The detector is pinned in
+  `tools/go.mod`, a separate module, and runs through `go tool -modfile=tools/go.mod`, so nothing needs installing
+  and the main `go.mod` gets no tool dependencies. Change it with `go -C tools get -tool <module>@<version>`, never
+  with `-modfile` from the root.
 - **Lint**: `standard` linters plus `nolintlint`, `gocyclo` (15), `gocognit` (15), `nestif` (6) and `gosec`;
   complexity linters are skipped in `_test.go`. A `//nolint` must name the linter and explain itself — fix the code
   instead when you can.
