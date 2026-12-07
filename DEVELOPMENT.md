@@ -10,7 +10,8 @@ how to build another app from this one.
 
 ## Prerequisites
 
-- Go 1.26 (from `go.mod`)
+- Go 1.26.0 or newer (the `go` line of `go.mod`). An older Go 1.26 patch switches by itself to the `toolchain` line
+  of `go.mod`, the Go CI and the release build with (the go command downloads it; `GOTOOLCHAIN=auto`, the default)
 - Node (the version in `webui/.nvmrc`, `nvm use` reads it) and npm, for the web UI and the spec lint
 - curl, tar, and sha256sum or shasum, for `make tools`
 - docker, only for `make test-alldbs`
@@ -30,7 +31,7 @@ make lint-actions   # actionlint and zizmor on the GitHub workflows of .github/w
 make spell          # typos on docs and code (allowed words in _typos.toml)
 make secrets        # gitleaks on the working tree, untracked files included (config in .gitleaks.toml)
 make secrets-range BASE=main  # gitleaks on the commits BASE..HEAD, as CI does with BASE=HEAD^1 on the PR merge commit
-make vuln           # govulncheck: known vulnerabilities the code reaches (not in verify; daily in CI, and in make tag)
+make vuln           # govulncheck: known vulnerabilities the code reaches, on the Go of go.mod's toolchain line (not in verify; daily in CI, and in make tag)
 make tools          # download the pinned tools into bin/
 make spec-lint      # lint the OpenAPI spec with spectral
 make ui-test        # web UI type check and unit tests
@@ -84,7 +85,10 @@ Tool versions are pinned in one place, shared by local make and CI:
   `make tidy-check` (part of `make verify`) fails when `go.mod` or `tools/go.mod` is not tidy.
 - **spectral**: `SPECTRAL_VERSION` in the `Makefile`, run through npx.
 - **Node**: `webui/.nvmrc`, which the workflows' setup-node reads through `node-version-file`.
-- **Go**: the `go` line of `go.mod`, which the workflows' setup-go reads through `go-version-file`.
+- **Go**: the `toolchain` line of `go.mod`, which the workflows' setup-go reads through `go-version-file` and
+  `make vuln` runs govulncheck with (`GOTOOLCHAIN`), so CI, the release and the scan use one Go. Bump it with
+  `go mod edit -toolchain=go1.x.y`, the one edit. The `go` line is the floor consumers need, held by
+  `make go-floor-check`.
 
 `make print-VAR` prints any of these, for example `make -s print-GORELEASER` prints the path of the pinned goreleaser.
 CI runs the same `make tools` and make targets, so it never carries a tool version of its own.

@@ -151,12 +151,23 @@ secrets-range: ## scan the commits BASE..HEAD for secrets with gitleaks (BASE=<c
 
 # govulncheck (https://go.dev/doc/security/vuln) is pinned in tools/go.mod. It checks ./... against the Go vulnerability
 # database and fails only on a vulnerability the code can reach through its call graph, in a module or in the standard
-# library of the Go that runs it; one in a package the code never calls is only counted. Not part of verify: the
-# database changes over time, so the same commit can pass today and fail tomorrow. .github/workflows/vuln.yml runs it
-# daily, and make tag runs it before it changes any tag. It needs the network to read the database.
+# library of the Go that runs it; one in a package the code never calls is only counted. It runs with GOTOOLCHAIN set
+# to the toolchain line of go.mod, the Go CI and release.yml build with, so it scans the standard library the release
+# ships, whatever Go is installed (the go command downloads that toolchain when it is not the local one). The line is
+# read with `go mod edit -json`, so bumping the toolchain line is the only edit; a go.mod without one fails instead of
+# scanning the local Go. Not part of verify: the database changes over time, so the same commit can pass today and
+# fail tomorrow. .github/workflows/vuln.yml runs it daily, and make tag runs it before it changes any tag. It needs the
+# network to read the database.
 .PHONY: vuln
-vuln: ## report known vulnerabilities the code reaches with govulncheck (not in verify: the database changes daily)
-	@$(GO_TOOL) govulncheck ./...
+vuln: ## report known vulnerabilities the code reaches with govulncheck, on the Go of go.mod's toolchain line (not in verify: the database changes daily)
+	@mod_json=$$(go mod edit -json) && \
+	toolchain=$$(printf '%s\n' "$$mod_json" | awk -F'"' '$$2 == "Toolchain" { print $$4 }') && \
+	if [ -z "$$toolchain" ]; then \
+		echo "❌ go.mod has no toolchain line: add the Go the release builds with (go mod edit -toolchain=go1.x.y)"; \
+		exit 1; \
+	fi && \
+	echo "govulncheck with $$toolchain, the toolchain line of go.mod" && \
+	GOTOOLCHAIN=$$toolchain $(GO_TOOL) govulncheck ./...
 	@echo "✅ govulncheck found no reachable vulnerabilities"
 
 benchmark: ## run go benchmarks

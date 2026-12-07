@@ -18,7 +18,7 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webu
 | `make spell` | typos, pinned by `TYPOS_VERSION`, on every file git does not ignore; exclusions and allowed words in `_typos.toml` |
 | `make secrets` | gitleaks (pinned in `tools/go.mod`) on the working tree, untracked files included (`gitleaks dir .`); `.gitleaks.toml` extends the default rules and allowlists only the gitignored build, dependency and local data paths |
 | `make secrets-range` | gitleaks on the commits `BASE..HEAD` (`BASE=<commit>`), merge commits through `--remerge-diff`: CI runs it with `BASE=HEAD^1` on the PR's merge commit, so a secret added and removed again inside a branch fails; not part of `verify`, which has no base |
-| `make vuln` | govulncheck (pinned in `tools/go.mod`) on `./...`: fails on a known vulnerability the code reaches, in a module or the standard library; not part of `verify`, since the database changes over time, but run daily by `vuln.yml` and by `make tag` before it changes any tag |
+| `make vuln` | govulncheck (pinned in `tools/go.mod`) on `./...`: fails on a known vulnerability the code reaches, in a module or the standard library of the Go of the `toolchain` line of `go.mod` (it sets `GOTOOLCHAIN` to that line, so it scans the Go the release builds with, whatever Go is installed); not part of `verify`, since the database changes over time, but run daily by `vuln.yml` and by `make tag` before it changes any tag |
 | `make spec-lint` | spectral on the OpenAPI spec |
 | `make ui-test` | `vue-tsc` + Vitest |
 | `make ui-build` | `npm run build` into the gitignored `webui/dist`, after `make ui-prepare`; catches a broken production build without touching the embedded UI |
@@ -116,7 +116,7 @@ stands in for a green `main` while nothing reaches `main` without a PR, so set t
   It caches `$(go env GOCACHE)/fuzz` between runs, also after a failing run, so fuzzing resumes instead of restarting
   from the seeds, and on a failure uploads the new `testdata/fuzz` files as an artifact. A human commits that input
   with its fix, so the workflow needs only `contents: read`.
-- `vuln.yml` (daily and `workflow_dispatch`, never on PRs): `make vuln` with the Go of `go.mod`. Not a PR gate,
+- `vuln.yml` (daily and `workflow_dispatch`, never on PRs): `make vuln` with the Go of the `toolchain` line of `go.mod`. Not a PR gate,
   because the vulnerability database changes over time and a gate must give a commit the same result every day.
   A failed run is reported by GitHub's default notification for scheduled runs and opens no issue, so the workflow
   needs only `contents: read`.

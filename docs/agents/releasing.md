@@ -12,7 +12,9 @@ the gates a change must pass first are in [testing.md](testing.md).
   not on `main` or tags); `make tag` runs it once more on the exact commit it tags, which needs the local setup of
   `verify` (`make ui-prepare` once). It tags the commit HEAD was when `make tag` started, not a commit made while
   verify ran. Then **`make vuln`** (govulncheck) runs on it: a known vulnerability in code the module reaches, in a
-  module or the local Go's standard library, stops the tag. It is not in `verify`, whose result must not change with
+  module or in the standard library of the Go of the `toolchain` line of `go.mod`, stops the tag. That is the Go
+  `release.yml` builds with, and `make vuln` sets `GOTOOLCHAIN` to it, so the scan covers what the release ships
+  whatever Go you have installed. It is not in `verify`, whose result must not change with
   the day's vulnerability database, and runs before any tag is deleted or created, so a new CVE never leaves the old
   tag deleted. It needs the network, as the push does; there is no switch to skip it: upgrade to the fixed version
   it names. The `fuzz` workflow runs on a schedule and on demand and is no release gate ([testing.md](testing.md),
@@ -26,7 +28,9 @@ the gates a change must pass first are in [testing.md](testing.md).
 
 Both jobs run `make tools` and `make package-ui` first, then the goreleaser pinned by `GORELEASER_VERSION` in the
 `Makefile` (`"$(make -s print-GORELEASER)" release --clean`), the same binary `make build` uses locally; the
-workflow holds no goreleaser version of its own. Node comes from `webui/.nvmrc`.
+workflow holds no goreleaser version of its own. Go comes from the `toolchain` line of `go.mod` (setup-go's
+`go-version-file`), the Go `make vuln` scans; raise that line to ship a standard library fix. Node comes from
+`webui/.nvmrc`.
 
 | Job | Config | Publishes |
 |---|---|---|
