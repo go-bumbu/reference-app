@@ -13,9 +13,10 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
 | `make lint` | `golangci-lint run` with the pinned release binary `bin/golangci-lint-$(GOLANGCI_LINT_VERSION)`, downloaded and checksum-checked on first use (`make tools`); none needed on `PATH` |
 | `make spec-lint` | spectral on `docs/openapi/api-v0.yaml` with `.spectral.yaml`, failing on warnings |
 | `make ui-test` | `vue-tsc --noEmit` + `vitest run` in `webui/` |
+| `make ui-build` | `npm run build` in `webui/`: the production build, into the gitignored `webui/dist`; it leaves the embedded UI (`app/spa/files/ui`) alone and does not reinstall `node_modules`, so run `make ui-prepare` first. `make package-ui` (the release build) is not part of `verify` |
 | `make mod-verify` | `go mod download` + `go mod verify`: fails when a downloaded module does not match `go.sum` (download first, since `go mod verify` skips modules not in the cache) |
 | `make go-floor-check` | fails when the `go` line of `go.mod` (`go list -m`) is above `GO_FLOOR` (1.26.0), compared with `sort -V`: `go get` raises it silently and every consumer inherits it; raise `GO_FLOOR` on purpose. It does not check `tools/go.mod`: keep that `go` line at or below the one of `go.mod` (the Go CI installs), and give it no `toolchain` line, or CI downloads a newer Go |
-| `make verify` | `mod-verify` + `go-floor-check` + `test` + `license-check` + `lint` + `coverage` + `spec-lint` + `ui-test`; runs every check, then fails if any failed; benchmarks and fuzzing are not part of it, run `make benchmark` / `make fuzz` |
+| `make verify` | `mod-verify` + `go-floor-check` + `test` + `license-check` + `lint` + `coverage` + `spec-lint` + `ui-test` + `ui-build`; runs every check, then fails if any failed; benchmarks and fuzzing are not part of it, run `make benchmark` / `make fuzz` |
 | `make fuzz` | every fuzz target (`go test -list '^Fuzz' ./...`) for `FUZZTIME` (10s) each; random, so not a gate and not in `verify` |
 
 **Before calling work done run `make verify`, plus `make test-alldbs` when a store or migration changed.**
@@ -48,16 +49,16 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
   `go test -fuzz` writes a failing input there itself. Table tests are enough for small helpers; add a fuzz target
   when a function parses input a client controls.
 
-## CI vs local (known debt)
+## CI vs local
 
-CI (`.github/workflows/go.yml`, `webui.yml`) runs on every PR, and only on PRs (a merge to `main` is
-not re-checked; it already passed as a PR): `make test` + `make coverage`, `make tools` + `make lint`,
-`make license-check`, `make spec-lint`, and `make ui-test` + `make package-ui`. Every job calls the make target a
-local run uses, so CI holds no tool version of its own: the pins live in the `Makefile`, `tools/go.mod` and
-`webui/.nvmrc` (setup-node reads it through `node-version-file`). It does not run
-`make verify` or the benchmarks, and it never runs Postgres. `fuzz.yml` runs `make fuzz` on a schedule, not on PRs
-(see Fuzzing above). The planned fixes are in `TODO.md` → "Fix the verify process"; follow them rather than
-inventing another scheme.
+CI (`.github/workflows/ci.yml`, the `ci / verify` check) runs on every PR, and only on PRs (a merge to `main` is
+not re-checked; it already passed as a PR). Its one job sets up Go (`go-version-file: go.mod`) and Node
+(`node-version-file: webui/.nvmrc`), then runs `make tools`, `make ui-prepare` and `make verify`: every `run:` step
+is a make target, with no tool action and no install step of its own, so CI runs exactly the local checks with the
+pins of the `Makefile`, `tools/go.mod` and `webui/.nvmrc`. A target added to `verify` reaches CI without a workflow
+change; never add a CI-only check. CI does not run the benchmarks, `make package-ui` or Postgres (`make test-alldbs`
+stays local, known debt). `fuzz.yml` runs `make fuzz` on a schedule, not on PRs (see Fuzzing above). The remaining
+planned fixes are in `TODO.md` → "Fix the verify process"; follow them rather than inventing another scheme.
 
 ## Test layers
 

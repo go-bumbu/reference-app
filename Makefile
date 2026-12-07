@@ -137,7 +137,7 @@ ui-test: ## run the web UI type check and unit tests (needs node)
 .PHONY: verify
 verify: ## run all checks; runs every check and fails if any fail
 	@fail=0; \
-	for target in mod-verify go-floor-check test license-check lint coverage spec-lint ui-test; do \
+	for target in mod-verify go-floor-check test license-check lint coverage spec-lint ui-test ui-build; do \
 		echo "==================== make $$target ===================="; \
 		$(MAKE) --no-print-directory $$target || fail=1; \
 	done; \
@@ -178,6 +178,12 @@ run-ui: package-ui ## build the web UI, then start the GO service with it embedd
 #==========================================================================================
 ui-prepare: ## install the web UI dependencies
 	@cd webui && npm ci
+
+# Writes only webui/dist (gitignored); package-ui copies that into app/spa/files/ui. No npm ci: run `make ui-prepare`
+# first, so verify neither reinstalls node_modules nor touches the embedded UI.
+.PHONY: ui-build
+ui-build: ## build the web UI production bundle into webui/dist, to catch a broken build (needs make ui-prepare)
+	@cd webui && npm run build
 
 ui-dev: ## run the web UI dev server with hot reload, playing the auth proxy of `make run` (DEV_USER, DEV_TENANT)
 	@cd webui && npm run dev

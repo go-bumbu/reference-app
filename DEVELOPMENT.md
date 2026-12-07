@@ -27,12 +27,13 @@ make lint           # golangci-lint (the pinned binary of bin/)
 make tools          # download the pinned tools into bin/
 make spec-lint      # lint the OpenAPI spec with spectral
 make ui-test        # web UI type check and unit tests
-make verify         # the full check: tests, license check, lint, coverage gate, spec lint, UI tests
+make ui-build       # web UI production build into webui/dist (run make ui-prepare once first)
+make verify         # the full check: tests, license check, lint, coverage gate, spec lint, UI tests, UI build
 ```
 
 Run `make verify` before opening a PR. It runs every check and fails at the end if any failed, so one run
-reports all of them. CI runs the `go` and `webui` workflows on every PR, and only on PRs. They run tests,
-coverage, lint, the license check, the spec lint and the UI tests, but not Postgres. See
+reports all of them. CI runs the same `make verify` on every PR, and only on PRs (the `ci` workflow: `make tools`,
+`make ui-prepare`, `make verify`), so it runs exactly the local checks; it does not run Postgres. See
 [docs/agents/testing.md](docs/agents/testing.md).
 
 ## Tools
@@ -48,6 +49,7 @@ Tool versions are pinned in one place, shared by local make and CI:
   `go mod tidy -modfile=tools/go.mod` (or `go get -modfile=...`) from the root: it acts on the main module.
 - **spectral**: `SPECTRAL_VERSION` in the `Makefile`, run through npx.
 - **Node**: `webui/.nvmrc`, which the workflows' setup-node reads through `node-version-file`.
+- **Go**: the `go` line of `go.mod`, which the workflows' setup-go reads through `go-version-file`.
 
 `make print-VAR` prints any of these, for example `make -s print-GORELEASER` prints the path of the pinned goreleaser.
 CI runs the same `make tools` and make targets, so it never carries a tool version of its own.
@@ -93,6 +95,6 @@ Releases are built in CI by goreleaser, triggered by pushing a `v*.*.*` tag:
 make tag version="v1.2.3"   # on main with a clean tree; (re)creates and pushes the tag
 ```
 
-`make tag` does **not** run `make verify`; `main` only receives merged PRs, which the `go` and `webui` workflows already gated.
+`make tag` does **not** run `make verify`; `main` only receives merged PRs, which the `ci` workflow (`make verify`) already gated.
 On the tag, `.github/workflows/release.yml` builds the zips, debs and container image with goreleaser. What each
 artifact contains, and the traps, are in [docs/agents/releasing.md](docs/agents/releasing.md).

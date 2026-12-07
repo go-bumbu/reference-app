@@ -72,4 +72,6 @@ See [api.md](api.md) for the contract it consumes.
   sends `DEV_USER` / `DEV_TENANT` (default `admin` / `default`, the demo data's user; an empty value sends none) as
   `Remote-User` / `Remote-Tenant` — keep those names in step with `zarf/config.yaml`. Like a real proxy it passes
   `/api/key` through untouched. `make run-ui` serves the embedded UI on `:8081` with no proxy, so it runs `none`.
-- `make ui-test` runs `vue-tsc --noEmit` and `vitest run`; it is part of `make verify` and the `webui` workflow.
+- `make ui-test` runs `vue-tsc --noEmit` and `vitest run`, and `make ui-build` runs `npm run build` into the
+  gitignored `webui/dist` (not into `app/spa/files/ui`; run `make ui-prepare` first). Both are part of `make verify`,
+  which CI runs on every PR.

@@ -75,9 +75,9 @@ router, and the UI embed needs the router's catch-all mount.
 ## When this template does not fit
 
 - **A library, not a binary**: do not use the `app/internal/libs` layout; publish flat packages.
-- **No UI**: remove `webui/`, `app/spa`, the `UI` field in `router.Cfg`, `package-ui` from `build`, the `webui`
-  workflow and the spa archive in `.goreleaser.yaml`. Keep `webui/.nvmrc` or move it (and the `node-version-file`
-  of `go.yml`'s spec-lint job): the spec lint still needs Node.
+- **No UI**: remove `webui/`, `app/spa`, the `UI` field in `router.Cfg`, `package-ui` from `build`, `ui-test` and
+  `ui-build` from `verify`, the `make ui-prepare` step of `ci.yml` and the spa archive in `.goreleaser.yaml`. Keep
+  `webui/.nvmrc` or move it (and the `node-version-file` of `ci.yml`'s Node setup): the spec lint still needs Node.
 - **Single tenant**: keep the tenant scoping anyway. Run with `Auth.Method: none`, or `proxy` without a
   `TenantHeader`, and every user lands in tenant `default`. Removing the scoping saves little, and adding it back
   later is expensive.

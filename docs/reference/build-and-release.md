@@ -1,7 +1,7 @@
 # Build and release — verify gates, CI and release process, goreleaser, deb, container image
 
 How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webui/.nvmrc`, `.golangci.yaml`,
-`.spectral.yaml`, `zarf/allowedLicenses.json`, `.github/workflows/{go,webui,release,fuzz}.yml`, both `.goreleaser*.yaml` files and
+`.spectral.yaml`, `zarf/allowedLicenses.json`, `.github/workflows/{ci,release,fuzz}.yml`, both `.goreleaser*.yaml` files and
 `zarf/{packaging,docker}/`. Then apply the renames in [README.md](README.md). Background:
 [../agents/testing.md](../agents/testing.md) and [../agents/releasing.md](../agents/releasing.md).
 
@@ -13,9 +13,10 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webu
 | `make lint` | golangci-lint v2, the release binary pinned by `GOLANGCI_LINT_VERSION` and downloaded into `bin/` (`make tools`) |
 | `make spec-lint` | spectral on the OpenAPI spec |
 | `make ui-test` | `vue-tsc` + Vitest |
+| `make ui-build` | `npm run build` into the gitignored `webui/dist`, after `make ui-prepare`; catches a broken production build without touching the embedded UI |
 | `make mod-verify` | `go mod download` + `go mod verify`: the module cache matches `go.sum` |
 | `make go-floor-check` | the `go` line of `go.mod` is not above `GO_FLOOR`, the minimum Go your consumers inherit |
-| `make verify` | mod-verify, go-floor-check, test, license-check, lint, coverage, spec-lint, ui-test |
+| `make verify` | mod-verify, go-floor-check, test, license-check, lint, coverage, spec-lint, ui-test, ui-build |
 | `make fuzz` | every fuzz target for `FUZZTIME` (10s) each; random, so not part of `verify` |
 
 - **Coverage gate: at least 70% per package** across `internal/` and `libs/` (`COVERAGE_THRESHOLD`). `app/` is
@@ -44,7 +45,7 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webu
 
 The path from a change to a published release:
 
-1. **Open a PR.** The `go` and `webui` workflows run on it. Run `make verify` locally first: it runs the same checks.
+1. **Open a PR.** The `ci` workflow runs `make verify` on it. Run `make verify` locally first: it is the same run.
 2. **Merge.** Squash-merge once every check is green. `main` gets no CI run of its own. It only receives merged
    PRs, so a green PR stands in for a green `main`.
 3. **Tag.** `make tag version="vX.Y.Z"` on an up-to-date `main` creates and pushes an annotated tag.
@@ -54,8 +55,7 @@ The path from a change to a published release:
 Every check runs once, on the PR. That only holds while nothing reaches `main` without a PR, so set this up on the
 repo when you copy it:
 
-- **Protect `main`**: no direct pushes, and require the `go / test`, `go / lint`, `go / license-check`,
-  `go / spec-lint` and `webui / test` checks before merging.
+- **Protect `main`**: no direct pushes, and require the `ci / verify` check before merging.
 - **Require the branch to be up to date before merging**, or use a merge queue. Otherwise two PRs that each pass
   can break `main` together, and nothing notices until the next PR runs.
 - Keep `make tag`'s guards. It refuses off `main`, with a dirty tree (untracked files included), or with a version outside `vX.Y.Z[-pre]`,
@@ -63,10 +63,11 @@ repo when you copy it:
 
 ### CI (`.github/workflows/`)
 
-- `go.yml` (PRs only): test + coverage, lint (`make tools` + `make lint`, the golangci-lint pinned in the
-  Makefile), license check, spec lint, each as its own job, so they fail independently.
-- `webui.yml` (PRs only): `npm ci`, `make ui-test`, `make package-ui`. Building the UI here catches a broken
-  production build before a tag does.
+- `ci.yml` (PRs only): one job, `verify`. It sets up Go (`go-version-file: go.mod`) and Node
+  (`node-version-file: webui/.nvmrc`), then runs `make tools`, `make ui-prepare` and `make verify`. `verify` runs
+  every check and reports every failure, so one job loses nothing to a job per check, and a target added to `verify`
+  reaches CI without a workflow change. `ui-build` in `verify` catches a broken production build before a tag does;
+  `package-ui` stays out, since it reinstalls `node_modules` and overwrites the embedded UI.
 - `release.yml`: runs on `v*.*.*` tags only, with the goreleaser pinned in the Makefile (`make tools`, then
   `"$(make -s print-GORELEASER)" release --clean`).
 - `fuzz.yml` (daily and `workflow_dispatch`, never on PRs): `make fuzz`, 10s per fuzz target. Fuzzing is random, so
@@ -74,10 +75,12 @@ repo when you copy it:
   It caches `$(go env GOCACHE)/fuzz` between runs so fuzzing resumes instead of restarting from the seeds, and on a
   failure uploads the new `testdata/fuzz` files as an artifact. A human commits that input with its fix, so the
   workflow needs only `contents: read`. Its actions are pinned to commit SHAs.
-- Each CI job calls the make target a local `verify` runs, with the same pinned tools, so they cannot drift. Keep it
-  that way: a tool version written into a workflow drifts from the local one.
-- When the repo grows a second component (a desktop app, a website), give each its own workflow. A check then
-  reads `<component> / <job>` on a PR. *(aether: `server.yml`, `webui.yml`, `player.yml`)*
+- Every `run:` step of `ci.yml` is a make target, with the same pinned tools as a local run, and no step uses a tool
+  action (such as golangci-lint-action) or an install step of its own, so CI and local cannot drift. Keep it that
+  way: a tool version or a CI-only check written into a workflow drifts from the local one.
+- When the repo grows a second component (a desktop app, a website), add its checks to `make verify`, so the one
+  `ci / verify` job runs them too. *(aether instead gives each component its own workflow: `server.yml`,
+  `webui.yml`, `player.yml`)*
 - **A job that must run after the release goes inside `release.yml`** with `needs:`. goreleaser publishes with
   `GITHUB_TOKEN`, and events caused by that token start no workflows, so `on: release` never fires. *(aether: the
   GitHub Pages `site` job)*

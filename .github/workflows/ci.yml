@@ -1,0 +1,44 @@
+# The PR gate: one job that runs `make verify`, the same target a local run uses, so CI and local cannot drift and a
+# check added to verify reaches CI without a workflow change. verify runs every check and reports every failure, so
+# one job loses nothing to a job per check. Shows up on a PR as `ci / verify`.
+# PRs only: main is reached by merging a PR that already passed it, so neither a merge nor `make tag` reruns it.
+# Every step after the setup actions is a make target, so the tool versions come from one place: the Makefile,
+# tools/go.mod, go.mod and webui/.nvmrc. No tool action and no install step of its own.
+name: ci
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # make test runs with -race, which needs cgo and gcc: ubuntu-latest has both.
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: webui/.nvmrc
+          cache: 'npm'
+          cache-dependency-path: webui/package-lock.json
+
+      - name: Download pinned tools
+        run: make tools
+
+      - name: Install web UI dependencies
+        run: make ui-prepare
+
+      - name: Verify
+        run: make verify
