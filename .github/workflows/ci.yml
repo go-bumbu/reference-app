@@ -53,6 +53,10 @@ jobs:
 
       # golangci-lint's analysis cache, one entry per linter version and go.sum. New dependencies restore the latest
       # entry of the same linter version, whose results for unchanged packages still apply; a new version starts empty.
+      # This cache and the Go and npm caches of setup-go and setup-node are scoped to the PR: a PR run reads its own
+      # PR's caches and those of the base branch, and this workflow never runs on main to fill the latter. It stays
+      # pull_request only all the same, so every check runs once (a merge to main is not rechecked): a new PR starts
+      # with cold caches, and reruns of the same PR hit them.
       - name: Cache the golangci-lint analysis
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
