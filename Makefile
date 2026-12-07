@@ -30,6 +30,12 @@ license-check: ## check for invalid licenses
 	# depends on : https://github.com/elastic/go-licence-detector
 	@go list -m -mod=readonly  -json all  | go-licence-detector -includeIndirect -rules zarf/allowedLicenses.json
 
+# go mod verify skips modules that are not in the module cache, so download them first (a cold CI cache would check nothing).
+.PHONY: mod-verify
+mod-verify: ## check the downloaded modules match go.sum
+	@go mod download
+	@go mod verify
+
 COVERAGE_THRESHOLD ?= 70
 # Reads the profile of `make test` (no test run of its own): each package under internal/ and libs/ must reach the
 # threshold. A profile block is "dir/file.go:pos numStmts count", so a package is the dir of its blocks.
@@ -61,7 +67,7 @@ ui-test: ## run the web UI type check and unit tests (needs node)
 .PHONY: verify
 verify: ## run all checks; runs every check and fails if any fail
 	@fail=0; \
-	for target in test license-check lint coverage spec-lint ui-test; do \
+	for target in mod-verify test license-check lint coverage spec-lint ui-test; do \
 		echo "==================== make $$target ===================="; \
 		$(MAKE) --no-print-directory $$target || fail=1; \
 	done; \

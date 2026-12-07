@@ -13,7 +13,8 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
 | `make lint` | `golangci-lint run` (v2; CI pins v2.13.2) |
 | `make spec-lint` | spectral on `docs/openapi/api-v0.yaml` with `.spectral.yaml`, failing on warnings |
 | `make ui-test` | `vue-tsc --noEmit` + `vitest run` in `webui/` |
-| `make verify` | `test` + `license-check` + `lint` + `coverage` + `spec-lint` + `ui-test`; runs every check, then fails if any failed; benchmarks are not part of it, run `make benchmark` |
+| `make mod-verify` | `go mod download` + `go mod verify`: fails when a downloaded module does not match `go.sum` (download first, since `go mod verify` skips modules not in the cache) |
+| `make verify` | `mod-verify` + `test` + `license-check` + `lint` + `coverage` + `spec-lint` + `ui-test`; runs every check, then fails if any failed; benchmarks are not part of it, run `make benchmark` |
 
 **Before calling work done run `make verify`, plus `make test-alldbs` when a store or migration changed.**
 `verify` does not stop at the first failure: it runs every check and reports all failures in one run.
