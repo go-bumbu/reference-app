@@ -41,6 +41,19 @@ mod-verify: ## check the downloaded modules match go.sum
 	@go mod download
 	@go mod verify
 
+# Highest go line go.mod may have. `go get` raises it silently when a dependency needs a newer Go, and every consumer of
+# the module inherits it as their minimum; raise GO_FLOOR on purpose, not by accident.
+GO_FLOOR ?= 1.26.0
+.PHONY: go-floor-check
+go-floor-check: ## check the go line of go.mod is not above GO_FLOOR
+	@go_line=$$(go list -m -f '{{.GoVersion}}') && \
+	highest=$$(printf '%s\n%s\n' "$(GO_FLOOR)" "$$go_line" | sort -V | tail -n 1) && \
+	if [ "$$go_line" != "$(GO_FLOOR)" ] && [ "$$highest" = "$$go_line" ]; then \
+		echo "❌ go.mod go line $$go_line is above GO_FLOOR $(GO_FLOOR): lower it, or raise GO_FLOOR on purpose"; \
+		exit 1; \
+	fi && \
+	echo "✅ go.mod go line $$go_line is not above GO_FLOOR $(GO_FLOOR)"
+
 COVERAGE_THRESHOLD ?= 70
 # Reads the profile of `make test` (no test run of its own): each package under internal/ and libs/ must reach the
 # threshold. A profile block is "dir/file.go:pos numStmts count", so a package is the dir of its blocks.
@@ -72,7 +85,7 @@ ui-test: ## run the web UI type check and unit tests (needs node)
 .PHONY: verify
 verify: ## run all checks; runs every check and fails if any fail
 	@fail=0; \
-	for target in mod-verify test license-check lint coverage spec-lint ui-test; do \
+	for target in mod-verify go-floor-check test license-check lint coverage spec-lint ui-test; do \
 		echo "==================== make $$target ===================="; \
 		$(MAKE) --no-print-directory $$target || fail=1; \
 	done; \

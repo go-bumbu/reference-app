@@ -14,7 +14,8 @@ How a new app checks its quality and ships. Copy the `Makefile`, `.golangci.yaml
 | `make spec-lint` | spectral on the OpenAPI spec |
 | `make ui-test` | `vue-tsc` + Vitest |
 | `make mod-verify` | `go mod download` + `go mod verify`: the module cache matches `go.sum` |
-| `make verify` | mod-verify, test, license-check, lint, coverage, spec-lint, ui-test |
+| `make go-floor-check` | the `go` line of `go.mod` is not above `GO_FLOOR`, the minimum Go your consumers inherit |
+| `make verify` | mod-verify, go-floor-check, test, license-check, lint, coverage, spec-lint, ui-test |
 
 - **Coverage gate: at least 70% per package** across `internal/` and `libs/` (`COVERAGE_THRESHOLD`). `app/` is
   covered by router and process tests but not gated. Raise the threshold over time, and never lower it to get a
