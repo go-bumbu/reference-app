@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-func registry(t *testing.T, rules ...Rule) *Registry {
+func registry(t testing.TB, rules ...Rule) *Registry {
 	t.Helper()
 	g := NewRegistry()
 	for _, r := range rules {

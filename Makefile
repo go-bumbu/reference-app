@@ -28,6 +28,29 @@ lint: ## run go linter
 benchmark: ## run go benchmarks
 	@go test -run=^$$ -bench=. ./...
 
+# Time per fuzz target. Fuzzing is random, so it is not part of verify: the gate is the committed corpus in each
+# package's testdata/fuzz/<FuzzX>/, which `make test` runs as plain tests. go test -fuzz takes one package and one
+# target per run, so this lists the targets per package (`go test -list` prints a package's names, then its "ok" line),
+# runs each, and fails at the end if any failed. A failing input is written to <pkg>/testdata/fuzz/<FuzzX>/: commit it
+# with its fix.
+FUZZTIME ?= 10s
+.PHONY: fuzz
+fuzz: ## run every fuzz target for FUZZTIME each (random, not part of verify)
+	@list=$$(go test -list '^Fuzz' ./...) || { echo "$$list"; exit 1; }; \
+	set -- $$(printf '%s\n' "$$list" | awk '/^Fuzz/ { names[n++] = $$1; next } $$1 == "ok" { for (i = 0; i < n; i++) print $$2, names[i]; n = 0 }'); \
+	if [ $$# -eq 0 ]; then echo "❌ no fuzz targets found"; exit 1; fi; \
+	fail=0; \
+	while [ $$# -gt 0 ]; do \
+		echo "==================== fuzz $$2 in $$1 ===================="; \
+		go test "$$1" -run='^$$' -fuzz="^$$2$$" -fuzztime=$(FUZZTIME) || fail=1; \
+		shift 2; \
+	done; \
+	if [ $$fail -ne 0 ]; then \
+		echo "❌ fuzz found failing inputs (see above)"; \
+		exit 1; \
+	fi; \
+	echo "✅ fuzz passed"
+
 spec-lint: ## lint the OpenAPI spec against .spectral.yaml (needs node/npx)
 	@npx -y @stoplight/spectral-cli@6.15.0 lint docs/openapi/api-v0.yaml --ruleset .spectral.yaml --fail-severity=warn
 

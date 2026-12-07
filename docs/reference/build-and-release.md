@@ -1,7 +1,7 @@
 # Build and release — verify gates, CI and release process, goreleaser, deb, container image
 
 How a new app checks its quality and ships. Copy the `Makefile`, `.golangci.yaml`, `.spectral.yaml`,
-`zarf/allowedLicenses.json`, `.github/workflows/{go,webui,release}.yml`, both `.goreleaser*.yaml` files and
+`zarf/allowedLicenses.json`, `.github/workflows/{go,webui,release,fuzz}.yml`, both `.goreleaser*.yaml` files and
 `zarf/{packaging,docker}/`. Then apply the renames in [README.md](README.md). Background:
 [../agents/testing.md](../agents/testing.md) and [../agents/releasing.md](../agents/releasing.md).
 
@@ -16,6 +16,7 @@ How a new app checks its quality and ships. Copy the `Makefile`, `.golangci.yaml
 | `make mod-verify` | `go mod download` + `go mod verify`: the module cache matches `go.sum` |
 | `make go-floor-check` | the `go` line of `go.mod` is not above `GO_FLOOR`, the minimum Go your consumers inherit |
 | `make verify` | mod-verify, go-floor-check, test, license-check, lint, coverage, spec-lint, ui-test |
+| `make fuzz` | every fuzz target for `FUZZTIME` (10s) each; random, so not part of `verify` |
 
 - **Coverage gate: at least 70% per package** across `internal/` and `libs/` (`COVERAGE_THRESHOLD`). `app/` is
   covered by router and process tests but not gated. Raise the threshold over time, and never lower it to get a
@@ -59,6 +60,11 @@ repo when you copy it:
 - `webui.yml` (PRs only): `npm ci`, `make ui-test`, `make package-ui`. Building the UI here catches a broken
   production build before a tag does.
 - `release.yml`: runs on `v*.*.*` tags only.
+- `fuzz.yml` (daily and `workflow_dispatch`, never on PRs): `make fuzz`, 10s per fuzz target. Fuzzing is random, so
+  it is no gate; the gate is the committed seed corpus in each package's `testdata/fuzz/`, which `make test` runs.
+  It caches `$(go env GOCACHE)/fuzz` between runs so fuzzing resumes instead of restarting from the seeds, and on a
+  failure uploads the new `testdata/fuzz` files as an artifact. A human commits that input with its fix, so the
+  workflow needs only `contents: read`. Its actions are pinned to commit SHAs.
 - Better than the reference: have CI call the same make targets as local `verify`, so they cannot drift.
 - When the repo grows a second component (a desktop app, a website), give each its own workflow. A check then
   reads `<component> / <job>` on a PR. *(aether: `server.yml`, `webui.yml`, `player.yml`)*

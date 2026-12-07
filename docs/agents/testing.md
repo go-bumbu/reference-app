@@ -15,7 +15,8 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
 | `make ui-test` | `vue-tsc --noEmit` + `vitest run` in `webui/` |
 | `make mod-verify` | `go mod download` + `go mod verify`: fails when a downloaded module does not match `go.sum` (download first, since `go mod verify` skips modules not in the cache) |
 | `make go-floor-check` | fails when the `go` line of `go.mod` (`go list -m`) is above `GO_FLOOR` (1.26.0), compared with `sort -V`: `go get` raises it silently and every consumer inherits it; raise `GO_FLOOR` on purpose |
-| `make verify` | `mod-verify` + `go-floor-check` + `test` + `license-check` + `lint` + `coverage` + `spec-lint` + `ui-test`; runs every check, then fails if any failed; benchmarks are not part of it, run `make benchmark` |
+| `make verify` | `mod-verify` + `go-floor-check` + `test` + `license-check` + `lint` + `coverage` + `spec-lint` + `ui-test`; runs every check, then fails if any failed; benchmarks and fuzzing are not part of it, run `make benchmark` / `make fuzz` |
+| `make fuzz` | every fuzz target (`go test -list '^Fuzz' ./...`) for `FUZZTIME` (10s) each; random, so not a gate and not in `verify` |
 
 **Before calling work done run `make verify`, plus `make test-alldbs` when a store or migration changed.**
 `verify` does not stop at the first failure: it runs every check and reports all failures in one run.
@@ -33,13 +34,24 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
 - **Lint**: `standard` linters plus `nolintlint`, `gocyclo` (15), `gocognit` (15), `nestif` (6) and `gosec`;
   complexity linters are skipped in `_test.go`. A `//nolint` must name the linter and explain itself — fix the code
   instead when you can.
+- **Fuzzing**: the parsers of untrusted input have fuzz targets: `FuzzParse` (`libs/keyscope`: no panic, errors
+  are `*ParseError`, a grant parses back from its `Scopes`) and `FuzzValidateCron` (`internal/jobs`: no panic, the
+  normalized cron validates again to itself). The deterministic gate is their seed corpus: the `f.Add` seeds plus the
+  committed files in the package's `testdata/fuzz/<FuzzX>/`, which plain `go test` (so `make test`) runs as test
+  cases. `make fuzz` explores beyond the seeds and is random, so it runs in `.github/workflows/fuzz.yml` (daily and
+  on demand), never on PRs. That workflow caches the corpus it generates (`$(go env GOCACHE)/fuzz`) between runs, and
+  on a failure uploads the new `testdata/fuzz` files as the `fuzz-failing-inputs` artifact. Commit such an input
+  to its package's `testdata/fuzz/<FuzzX>/` together with the fix, so it stays part of the gate. Locally,
+  `go test -fuzz` writes a failing input there itself. Table tests are enough for small helpers; add a fuzz target
+  when a function parses input a client controls.
 
 ## CI vs local (known debt)
 
 CI (`.github/workflows/go.yml`, `webui.yml`) runs on every PR, and only on PRs (a merge to `main` is
 not re-checked; it already passed as a PR): `make test` + `make coverage`, the
 golangci-lint action, `make license-check`, `make spec-lint`, and `make ui-test` + `make package-ui`. It does not run
-`make verify` or the benchmarks, and it never runs Postgres. The planned fixes are in `TODO.md` → "Fix the verify process"; follow them rather than
+`make verify` or the benchmarks, and it never runs Postgres. `fuzz.yml` runs `make fuzz` on a schedule, not on PRs
+(see Fuzzing above). The planned fixes are in `TODO.md` → "Fix the verify process"; follow them rather than
 inventing another scheme.
 
 ## Test layers
