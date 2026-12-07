@@ -109,7 +109,7 @@ repo when you copy it:
 - Every `run:` step of `ci.yml` that runs a check is a make target, with the same pinned tools as a local run, and
   no step uses a tool action (such as golangci-lint-action or gitleaks-action, which needs a paid license for an
   organisation) or an install step of its own, so CI and local cannot drift. Keep it that way: a tool version or a
-  CI-only check written into a workflow drifts from the local one. Two steps run no check.
+  CI-only check written into a workflow drifts from the local one. Two steps that are not make targets run no check.
   One reads a pin through make: it echoes `make -s print-GOLANGCI_LINT_VERSION` into `GITHUB_OUTPUT` for the
   analysis cache key below. The other runs nothing: it registers the problem matcher
   `.github/golangci-lint-matcher.json` (`echo "::add-matcher::…"`) before `make verify`, so the

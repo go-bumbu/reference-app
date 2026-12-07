@@ -94,22 +94,21 @@ not re-checked; it already passed as a PR). Its one job sets up Go (`go-version-
 (`node-version-file: webui/.nvmrc`), then runs `make tools`, `make ui-prepare`, `make verify` and, also after a
 failing verify, `make secrets-range BASE=<PR base sha>`, which needs the checkout's whole history (`fetch-depth: 0`).
 `secrets-range` is the one check outside `verify`, since only a PR has a base to compare with; run it locally with
-`BASE=main`. Every `run:` step
-that runs a check is a make target, with no tool action and no install step of its own, so CI runs exactly the local
-checks with the pins of the `Makefile`, `tools/go.mod` and `webui/.nvmrc`. Two steps run no check. One reads a pin
-through make: it echoes `make -s print-GOLANGCI_LINT_VERSION` into `GITHUB_OUTPUT` for the cache key below. The other
-runs nothing: it registers `.github/golangci-lint-matcher.json`, which turns the issues `make lint` prints into inline
-PR annotations. CI also caches `~/.cache/golangci-lint`, keyed on that pin and the `go.sum` hash. A target added
-to `verify` reaches CI without a workflow change; never add a CI-only check. CI does not run the benchmarks,
-`make package-ui` or Postgres (`make test-alldbs` stays local, known debt). `fuzz.yml` runs `make fuzz` on a
-schedule, not on PRs (see Fuzzing above). Every workflow pins each `uses:` to a full commit SHA with its version in
-a comment, checks out with `persist-credentials: false`, and grants write permissions per job (`release.yml`), never
-for the whole workflow. `make lint-actions` (zizmor) fails on a pin that is not a SHA, on a checkout that keeps its
-credentials, and, in a workflow with more than one job, on workflow-level write permissions that a job inherits
-because it sets no `permissions:` of its own. The version comment, and workflow-level write permissions that every job
-overrides or that the one job of a workflow inherits, are conventions that reviewers check. Take a new pin's SHA from
-the action's own tag. The remaining planned fixes are in `TODO.md` → "Fix the verify process"; follow them rather than
-inventing another scheme.
+`BASE=main`. Every `run:` step that runs a check is a make target, with no tool action and no install step of its own,
+so CI runs exactly the local checks with the pins of the `Makefile`, `tools/go.mod` and `webui/.nvmrc`. Two steps that
+are not make targets run no check. One reads a pin through make: it echoes `make -s print-GOLANGCI_LINT_VERSION` into
+`GITHUB_OUTPUT` for the cache key below. The other runs nothing: it registers `.github/golangci-lint-matcher.json`,
+which turns the issues `make lint` prints into inline PR annotations. CI also caches `~/.cache/golangci-lint`, keyed on
+that pin and the `go.sum` hash. A target added to `verify` reaches CI without a workflow change; never add a CI-only
+check. CI does not run the benchmarks, `make package-ui` or Postgres (`make test-alldbs` stays local, known debt).
+`fuzz.yml` runs `make fuzz` on a schedule, not on PRs (see Fuzzing above). Every workflow pins each `uses:` to a full
+commit SHA with its version in a comment, checks out with `persist-credentials: false`, and grants write permissions
+per job (`release.yml`), never for the whole workflow. `make lint-actions` (zizmor) fails on a pin that is not a SHA,
+on a checkout that keeps its credentials, and, in a workflow with more than one job, on workflow-level write
+permissions that a job inherits because it sets no `permissions:` of its own. The version comment, and workflow-level
+write permissions that every job overrides or that the one job of a workflow inherits, are conventions that reviewers
+check. Take a new pin's SHA from the action's own tag. The remaining planned fixes are in `TODO.md` → "Fix the verify
+process"; follow them rather than inventing another scheme.
 
 ## Test layers
 
