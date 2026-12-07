@@ -374,6 +374,62 @@ func TestCancel(t *testing.T) {
 	})
 }
 
+// errInterrupted is how a database driver may fail a query whose context was
+// canceled: an error that does not wrap the context's.
+var errInterrupted = errors.New("driver: query interrupted")
+
+// stuckNotes is a NoteSource whose listing signals listing, then holds until
+// the run is stopped and fails with errInterrupted.
+type stuckNotes struct{ listing chan<- struct{} }
+
+func (s stuckNotes) NoteIDs(ctx context.Context, _ string) ([]string, error) {
+	s.listing <- struct{}{}
+	<-ctx.Done()
+	return nil, errInterrupted
+}
+
+// A run canceled at any point ends canceled, also when what it was waiting on
+// fails with an error that does not wrap the context's: during the listing of
+// the notes, and during the work on a note.
+func TestCancelEndsCanceledWhateverTheError(t *testing.T) {
+	ended := func(r Run) bool { return r.Status != "waiting" && r.Status != "running" }
+	t.Run("listing", func(t *testing.T) {
+		forEachDB(t, func(t *testing.T, db *gorm.DB) {
+			listing := make(chan struct{}, 1)
+			svc := newService(t, db, Cfg{Notes: stuckNotes{listing: listing}, ScanNote: (&recorder{}).scan})
+			run, _ := trigger(t, svc, acme)
+			<-listing
+			if err := svc.Cancel(context.Background(), acme, run.ID); err != nil {
+				t.Fatal(err)
+			}
+			if r := waitRun(t, svc, acme, run.ID, ended); r.Status != "canceled" {
+				t.Errorf("canceled while listing: got %q, want canceled", r.Status)
+			}
+		})
+	})
+	t.Run("note", func(t *testing.T) {
+		forEachDB(t, func(t *testing.T, db *gorm.DB) {
+			scanning := make(chan struct{}, 1)
+			svc := newService(t, db, Cfg{ScanNote: func(ctx context.Context, _, _ string) error {
+				select {
+				case scanning <- struct{}{}:
+				default:
+				}
+				<-ctx.Done()
+				return errInterrupted
+			}})
+			run, _ := trigger(t, svc, acme)
+			<-scanning
+			if err := svc.Cancel(context.Background(), acme, run.ID); err != nil {
+				t.Fatal(err)
+			}
+			if r := waitRun(t, svc, acme, run.ID, ended); r.Status != "canceled" {
+				t.Errorf("canceled while scanning a note: got %q, want canceled", r.Status)
+			}
+		})
+	})
+}
+
 func TestFailingNoteFailsTheRun(t *testing.T) {
 	forEachDB(t, func(t *testing.T, db *gorm.DB) {
 		svc := newService(t, db, Cfg{ScanNote: func(_ context.Context, _, noteID string) error {

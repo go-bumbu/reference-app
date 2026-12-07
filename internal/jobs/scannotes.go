@@ -27,8 +27,8 @@ func (s *Service) catalogue() []definition {
 
 // scanNotes runs ScanNotes: it lists the tenant's notes and hands each to
 // scanNote, reporting progress per note. It stops at the first failing note,
-// and returns ctx's error when a cancel or a shutdown stops it, so the run
-// ends canceled rather than failed.
+// and returns ctx's error when a cancel or a shutdown stops it, at any point,
+// so the run ends canceled rather than failed.
 func (s *Service) scanNotes(ctx context.Context, log *slog.Logger, prog tempo.Progress, tenantID string) error {
 	if err := ctx.Err(); err != nil {
 		return err // a waiting run that a shutdown drains
@@ -36,7 +36,7 @@ func (s *Service) scanNotes(ctx context.Context, log *slog.Logger, prog tempo.Pr
 	prog.SetStage("Listing notes")
 	ids, err := s.notes.NoteIDs(ctx, tenantID)
 	if err != nil {
-		return fmt.Errorf("list notes: %w", err)
+		return stopped(ctx, fmt.Errorf("list notes: %w", err))
 	}
 	// stage first: each call publishes a state that a reader can see, and the
 	// total is the count of the scan, not of the listing
@@ -49,13 +49,24 @@ func (s *Service) scanNotes(ctx context.Context, log *slog.Logger, prog tempo.Pr
 			return err
 		}
 		if err := s.scanNote(ctx, tenantID, id); err != nil {
-			return fmt.Errorf("note %s: %w", id, err)
+			return stopped(ctx, fmt.Errorf("note %s: %w", id, err))
 		}
 		log.Info("note scanned", slog.String("note", id), slog.Int("n", i+1), slog.Int("of", len(ids)))
 		prog.Inc(1)
 	}
 	log.Info("scan finished", slog.Int("scanned", len(ids)))
 	return nil
+}
+
+// stopped returns ctx's error once a cancel or a shutdown has stopped the run,
+// else err. What the run waits on may fail on the stopped context with an
+// error that does not wrap ctx's, as a database driver does: returned as it
+// is, it would end the run failed instead of canceled.
+func stopped(ctx context.Context, err error) error {
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		return ctxErr
+	}
+	return err
 }
 
 // stubNoteDelay is the time the stub pretends to work on one note, so a run's
