@@ -13,8 +13,10 @@ the gates a change must pass first are in [testing.md](testing.md).
   `verify` (`make ui-prepare` once). It tags the commit HEAD was when `make tag` started, not a commit made while
   verify ran. Then **`make vuln`** (govulncheck) runs on it: a known vulnerability in code the module reaches, in a
   module or in the standard library of the Go of the `toolchain` line of `go.mod`, stops the tag. That is the Go
-  `release.yml` builds with, and `make vuln` sets `GOTOOLCHAIN` to it, so the scan covers what the release ships
-  whatever Go you have installed. It is not in `verify`, whose result must not change with
+  `release.yml` builds with, and `make vuln` runs that Go whatever Go you have installed, once per platform the
+  release ships (`VULN_PLATFORMS` in the `Makefile`: linux/amd64, linux/arm64, windows/amd64, darwin/amd64,
+  darwin/arm64), so the scan covers what the release ships. Keep `VULN_PLATFORMS` in sync with the builds of both
+  `.goreleaser*.yaml` files when you add or drop a platform. It is not in `verify`, whose result must not change with
   the day's vulnerability database, and runs before any tag is deleted or created, so a new CVE never leaves the old
   tag deleted. It needs the network, as the push does; there is no switch to skip it: upgrade to the fixed version
   it names. The `fuzz` workflow runs on a schedule and on demand and is no release gate ([testing.md](testing.md),

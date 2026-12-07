@@ -12,8 +12,8 @@ how to build another app from this one.
 
 - Go 1.21 or newer. A Go from 1.21 up to the `toolchain` line of `go.mod`, the Go CI and the release build with,
   switches by itself to that line (the go command downloads it; `GOTOOLCHAIN=auto`, the default). A newer Go is used
-  as-is; set `GOTOOLCHAIN` to the line (today `GOTOOLCHAIN=go1.26.11`) to reproduce CI. `make vuln` sets
-  `GOTOOLCHAIN` to the line itself, so the installed Go does not change its result
+  as-is; set `GOTOOLCHAIN` to the line (today `GOTOOLCHAIN=go1.26.11`) to reproduce CI. `make vuln` runs
+  the Go of the line itself, so the installed Go does not change its result
 - Node (the version in `webui/.nvmrc`, `nvm use` reads it) and npm, for the web UI and the spec lint
 - curl, tar, and sha256sum or shasum, for `make tools`
 - docker, only for `make test-alldbs`
@@ -33,7 +33,7 @@ make lint-actions   # actionlint and zizmor on the GitHub workflows of .github/w
 make spell          # typos on docs and code (allowed words in _typos.toml)
 make secrets        # gitleaks on the working tree, untracked files included (config in .gitleaks.toml)
 make secrets-range BASE=main  # gitleaks on the commits BASE..HEAD, as CI does with BASE=HEAD^1 on the PR merge commit
-make vuln           # govulncheck: known vulnerabilities the code reaches, on the Go of go.mod's toolchain line (not in verify; daily in CI, and in make tag)
+make vuln           # govulncheck: known vulnerabilities the code reaches, per release platform, on the Go of go.mod's toolchain line (not in verify; daily in CI, and in make tag)
 make tools          # download the pinned tools into bin/
 make spec-lint      # lint the OpenAPI spec with spectral
 make ui-test        # web UI type check and unit tests
@@ -88,7 +88,7 @@ Tool versions are pinned in one place, shared by local make and CI:
 - **spectral**: `SPECTRAL_VERSION` in the `Makefile`, run through npx.
 - **Node**: `webui/.nvmrc`, which the workflows' setup-node reads through `node-version-file`.
 - **Go**: the `toolchain` line of `go.mod`, which the workflows' setup-go reads through `go-version-file` and
-  `make vuln` runs govulncheck with (`GOTOOLCHAIN`), so CI, the release and the scan use one Go. Bump it with
+  `make vuln` runs govulncheck with (that toolchain's `bin/` first on `PATH`), so CI, the release and the scan use one Go. Bump it with
   `go mod edit -toolchain=go1.x.y`, the one edit. The `go` line is the floor consumers need, held by
   `make go-floor-check`.
 

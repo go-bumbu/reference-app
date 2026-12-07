@@ -28,8 +28,8 @@ jobs:
 
       # The Go of the toolchain line of go.mod, the one ci.yml and release.yml
       # build with: govulncheck also reports the vulnerabilities of its standard
-      # library. make vuln sets GOTOOLCHAIN to that line itself, so it scans the
-      # same Go on any runner. No module and build cache: this daily job is no
+      # library. make vuln runs that line's Go itself, so it scans the same Go
+      # on any runner, once per platform the release ships. No module and build cache: this daily job is no
       # gate, so its speed does not matter.
       - name: Setup Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
