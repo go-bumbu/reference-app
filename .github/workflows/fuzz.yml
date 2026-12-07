@@ -51,9 +51,10 @@ jobs:
         run: make fuzz FUZZTIME=10s
 
       # Also after a failing run: Go writes a failing input to testdata/fuzz,
-      # not to this directory, so the saved corpus does not hold it.
+      # not to this directory, so the saved corpus does not hold it. Not when
+      # Setup Go or Locate failed: there is no directory to save then.
       - name: Save the generated corpus
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.corpus.outputs.dir != '' }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ steps.corpus.outputs.dir }}
