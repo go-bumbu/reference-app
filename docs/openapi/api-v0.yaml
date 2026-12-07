@@ -1292,10 +1292,13 @@ components:
             the year, is optional: `*`, `?`, a number, list, range or step such
             as `2030`, `2027,2029`, `2027-2030` or `2027/2`, with years from 1970
             to 2261; a year outside them, such as `1969`, `2262` or the end of
-            `2259-2262`, is a 422 (a step with no end, such as `2027/2`, fires
-            like a cron with no year field). The server keeps times as 64-bit
-            Unix nanoseconds, which end on 2262-04-11: 2261 is the last year
-            that fits whole, and no cron fires correctly after that. A year that
+            `2259-2262`, is a 422. A step with no end, such as `2027/2`, needs
+            only its start in that range: it runs on to 3940, as `*` does. The
+            server keeps times as 64-bit Unix nanoseconds, which end on
+            2262-04-11: 2261 is the last year that fits whole, and no cron fires
+            correctly after that, so the fire times of such a step, or of `*`,
+            after 2261 wrap around to wrong ones (`2027/300` fires in 2027, and
+            next in 1742). A year that
             has passed never fires: a cron whose dates have all passed is a 422
             on an enabled schedule, and stored on a disabled one. An enabled
             schedule's last date can still pass after it was saved (see
@@ -1306,7 +1309,9 @@ components:
             February as its only date with a year field that takes no leap year
             up to 2261. A number out of its field's range is a 422 in a list
             too, in any field, such as month `0` in `0,1` or minute `60` in
-            `0,60`.
+            `0,60`. The stored form must fit in 100 characters too: a 5-field
+            expression is stored with a seconds field `0 ` before it, so one
+            over 98 characters, counted with one space between fields, is a 422.
           minLength: 1
           maxLength: 100
           examples: ['0 3 * * *']

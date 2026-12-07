@@ -14,7 +14,9 @@ import (
 	"github.com/reugn/go-quartz/quartz"
 )
 
-// MaxCronLen caps the length of a cron expression.
+// MaxCronLen caps the length of a cron expression, as given and as stored (see
+// validateCron): a 5-field one is stored with a seconds field, 2 characters
+// longer.
 const MaxCronLen = 100
 
 // MaxCronYear is the last year the year field of a cron may name. The
@@ -323,6 +325,12 @@ func validateCron(expr string) (string, error) {
 		return "", &ValidationError{Field: "cron", Msg: err.Error()}
 	}
 	cron := schedule.NormalizeCron(expr)
+	// The stored form must fit MaxCronLen too, so it validates again to itself:
+	// a 5-field cron grows by the seconds field it gets.
+	if utf8.RuneCountInString(cron) > MaxCronLen {
+		return "", &ValidationError{Field: "cron", Msg: fmt.Sprintf(
+			"must be at most %d characters as stored, where a 5-field cron gets a seconds field `0 ` before it", MaxCronLen)}
+	}
 	seconds := strings.Fields(cron)[0]
 	if strings.Trim(seconds, "0123456789") != "" {
 		return "", &ValidationError{Field: "cron", Msg: "may fire at most once a minute: the seconds field must be one number"}

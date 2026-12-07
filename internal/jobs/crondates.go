@@ -43,9 +43,10 @@ var cronFields = []struct {
 // The seconds field takes one number only (see validateCron), so it has no
 // list today. The year field takes years up to MaxCronYear anywhere in it,
 // though the quartz parser takes them up to 3940: a later one fires at a wrong
-// time. A step with no end (`2027/2`, `*/5`) names no last year: like `*`, it
-// fires as a cron with no year field does, so only its start counts, and
-// `2262/2` is refused.
+// time. A step with no end (`2027/2`, `*/5`) is taken, so only its start
+// counts, and `2262/2` is refused: go-quartz fills it up to 3940, as it does
+// `*`, so its fire times after 2261 wrap as those of `*` do (see MaxCronYear).
+// `2027/300` fires in 2027, and next in 1742.
 func fieldsInRange(fields []string) string {
 	for i, c := range cronFields[:len(fields)] {
 		if strings.ContainsAny(fields[i], c.skip) {

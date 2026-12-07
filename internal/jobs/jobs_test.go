@@ -837,10 +837,11 @@ func TestValidateCronNormalizes(t *testing.T) {
 // 2262-04-11: a later time wraps around to one in 1678 to 2262. So the year
 // field takes years up to 2261, the last one whose every fire time fits, and
 // refuses a later one anywhere in it, 2262 included, also at the end of a range
-// that starts earlier, since its later fires would wrap. A step with no end, as
-// `*`, takes every year: it fires like a cron with no year field. A taken year
-// fires when it names, from its first fire to its last, 2261-12-31 at most, and
-// never again after that.
+// that starts earlier, since its later fires would wrap. A step with no end is
+// taken when its start is: go-quartz fills it up to 3940, as it does `*`, so
+// its fires after 2261 wrap as those of `*` do. A taken year fires when it
+// names, from its first fire to its last, 2261-12-31 at most, and never again
+// after that.
 func TestValidateCronYearRange(t *testing.T) {
 	t.Parallel()
 	for _, year := range []string{
@@ -863,6 +864,7 @@ func TestValidateCronYearRange(t *testing.T) {
 		{year: "2030,2261", first: time.Date(2030, 1, 1, 3, 0, 0, 0, time.UTC), last: true},
 		{year: "2259-2261/2", first: time.Date(2259, 1, 1, 3, 0, 0, 0, time.UTC), last: true},
 		{year: "2027/2", first: time.Date(2027, 1, 1, 3, 0, 0, 0, time.UTC)},
+		{year: "2027/300", first: time.Date(2027, 1, 1, 3, 0, 0, 0, time.UTC)},
 		{year: "2261/1", first: time.Date(2261, 1, 1, 3, 0, 0, 0, time.UTC)},
 		// a step from `*` starts at 1970: 2030 is the first year of it to come
 		{year: "*/5", first: time.Date(2030, 1, 1, 3, 0, 0, 0, time.UTC)},
