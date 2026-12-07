@@ -136,8 +136,13 @@ check-branch:
 	fi
 
 .PHONY: check-git-clean
-check-git-clean: # check if git repo is clean
-	@git diff --quiet
+check-git-clean: # check the git tree is clean: no staged, unstaged or untracked changes
+	@dirty=$$(git status --porcelain) && \
+	if [ -n "$$dirty" ]; then \
+		echo "❌ git tree is not clean:"; \
+		echo "$$dirty"; \
+		exit 1; \
+	fi
 
 tag: check-git-clean check-branch ## create a git tag to publish a new release
 	@[ "${version}" ] || ( echo ">> version is not set, usage: make tag version=\"v1.2.3\" "; exit 1 )
