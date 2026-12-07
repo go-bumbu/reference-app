@@ -71,6 +71,7 @@ func as(tenant, user string) map[string]string {
 // keyRequest builds a request to the key-only mount; token "" sends no
 // Authorization header.
 func keyRequest(t *testing.T, method, path, body, token string) *http.Request {
+	t.Helper()
 	req := httptest.NewRequestWithContext(t.Context(), method, keyMountPrefix+path, strings.NewReader(body))
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")

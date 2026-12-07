@@ -7,14 +7,14 @@ import (
 	"testing"
 )
 
-func registry(t testing.TB, rules ...Rule) *Registry {
-	t.Helper()
+func registry(tb testing.TB, rules ...Rule) *Registry {
+	tb.Helper()
 	g := NewRegistry()
 	for _, r := range rules {
 		g.Register(r)
 	}
 	if err := g.Err(); err != nil {
-		t.Fatalf("Err: %v", err)
+		tb.Fatalf("Err: %v", err)
 	}
 	return g
 }

@@ -21,6 +21,7 @@ const (
 // request builds an API request with the given identity headers; remote is the
 // peer address ("" keeps httptest's 192.0.2.1).
 func request(t *testing.T, method, path, body, remote string, headers map[string]string) *http.Request {
+	t.Helper()
 	req := httptest.NewRequestWithContext(t.Context(), method, apiV0MountPrefix+path, strings.NewReader(body))
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")

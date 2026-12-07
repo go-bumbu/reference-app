@@ -55,6 +55,7 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
   `revive` (its default rules, minus `exported` and `package-comments` for now), `modernize` (the code Go 1.26 writes
   shorter: `new(expr)`, `errors.AsType`, `WaitGroup.Go`, range over an int), `intrange`, `perfsprint`,
   `usestdlibvars`, `unconvert`, `unparam` and `errname` (error types end in `Error`, sentinels start with `Err`).
+  The test linter `tparallel` flags `t.Parallel()` called in only some subtests of a test, or only in the parent.
   Initialisms are upper case (`BindIP`, `attachAPIV0`); a config field keeps its old key with a `config:"..."` tag.
   A `//nolint` must name the linter and explain itself — fix the code instead when you can. The `formatters:` of `.golangci.yaml` are part of the same run: `gofumpt` (a stricter
   `gofmt`) and `gci` with the import groups standard library, third party, then this module (`localmodule`, read from

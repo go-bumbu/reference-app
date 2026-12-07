@@ -28,6 +28,8 @@ linters:
     - unconvert # a conversion to the type the value already has
     - unparam # a parameter that always gets the same value, or a result never used
     - errname # error types named XxxError, sentinel errors named ErrXxx
+    # tests
+    - tparallel # t.Parallel() in only some of a test's subtests, or only in the parent
 
   # table-driven tests are naturally branchy: skip complexity linters on test files
   exclusions:
