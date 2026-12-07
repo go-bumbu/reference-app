@@ -75,3 +75,7 @@ See [api.md](api.md) for the contract it consumes.
 - `make ui-test` runs `vue-tsc --noEmit` and `vitest run`, and `make ui-build` runs `npm run build` into the
   gitignored `webui/dist` (not into `app/spa/files/ui`; run `make ui-prepare` first). Both are part of `make verify`,
   which CI runs on every PR.
+- `allowScripts` in `webui/package.json` lists the dependencies whose install scripts run, each pinned to its
+  installed version: `esbuild` and `vue-demi` need theirs. npm 11 skips the scripts of any other dependency and warns;
+  CI's npm 10 (Node 22) ignores the field and runs them all. After an upgrade changes one of those versions, `npm ci`
+  warns again: re-pin it with `npm install-scripts approve <pkg>`.
