@@ -55,9 +55,10 @@ already catalogued with a direction in `TODO.md`. Layering and decisions: [archi
 | Build metadata (`version`, `GET /info`) | Implemented | `app/metainfo`, set by goreleaser `-ldflags` |
 | Release: zips, debs, container image, UI zip | Implemented | goreleaser — [releasing.md](releasing.md) |
 | Tool versions pinned in one place, shared by local make and CI | Implemented | `Makefile` vars (`make tools` → checksum-checked `bin/`), `tools/go.mod` via `go tool -modfile`, `webui/.nvmrc` — [DEVELOPMENT.md](../../DEVELOPMENT.md) → "Tools", [testing.md](testing.md) |
-| CI calling the same make targets as local verify | Implemented | `.github/workflows/ci.yml`: one PR job running `make tools`, `make ui-prepare`, `make verify`; golangci-lint issues as inline PR annotations (`.github/golangci-lint-matcher.json`) and a cached `~/.cache/golangci-lint` — [testing.md](testing.md) → "CI vs local" |
+| CI calling the same make targets as local verify | Implemented | `.github/workflows/ci.yml`: one PR job running `make tools`, `make ui-prepare`, `make verify`, then `make secrets-range` with the PR base; golangci-lint issues as inline PR annotations (`.github/golangci-lint-matcher.json`) and a cached `~/.cache/golangci-lint` — [testing.md](testing.md) → "CI vs local" |
 | Repo hygiene gates: tidy `go.mod`s, shellcheck, spelling | Implemented | `make tidy-check`, `make lint-sh`, `make spell` (`_typos.toml`), all in `verify` — [testing.md](testing.md) |
 | GitHub workflow checks: syntax, `run:` shell, Actions security (SHA-pinned `uses:`, no persisted checkout credentials, per-job write permissions, no cache in a release) | Implemented | `make lint-actions` (in `verify`): actionlint (`tools/go.mod`) with the pinned shellcheck, zizmor (pinned binary) with `--offline` on `.github/workflows` — [testing.md](testing.md) |
+| Secret scanning: the working tree, untracked files included, and every commit of a PR | Implemented | gitleaks (`tools/go.mod`) with `.gitleaks.toml` (default rules; allowlist of the gitignored build, dependency and local data paths only): `make secrets` (`gitleaks dir`, in `verify`), `make secrets-range BASE=<sha>` (`gitleaks git`, run by `ci.yml` with the PR base on a `fetch-depth: 0` checkout) — [testing.md](testing.md). The binary, not gitleaks-action, which needs a paid license for an organisation; no allowlist for test files |
 | Go formatting gate: `gofumpt`, `gci` import groups | Implemented | `formatters:` in `.golangci.yaml`, checked by `make lint` (in `verify`), fixed by `make fmt` — [testing.md](testing.md) → "Lint" |
 | Go correctness linters: error wrapping, nil returns, unclosed bodies and rows, missing contexts, unchecked type assertions, non-exhaustive enum switches | Implemented | `errorlint`, `nilerr`, `nilnil`, `bodyclose`, `noctx`, `contextcheck`, `rowserrcheck`, `sqlclosecheck`, `forcetypeassert`, `exhaustive` in `.golangci.yaml`, run by `make lint` (in `verify`) — [testing.md](testing.md) → "Lint" |
 | Go idiom and modern Go linters: likely bugs, golint rules, newer stdlib forms, needless conversions and parameters, error naming | Implemented | `gocritic` (default + `diagnostic`), `revive` (default rules), `modernize`, `intrange`, `perfsprint`, `usestdlibvars`, `unconvert`, `unparam`, `errname` in `.golangci.yaml`, run by `make lint` (in `verify`) — [testing.md](testing.md) → "Lint" |
@@ -69,5 +70,5 @@ already catalogued with a direction in `TODO.md`. Layering and decisions: [archi
 
 ## Not implemented (catalogued in TODO.md)
 
-`TODO.md` → "Verify and code quality" holds the chosen direction for: `govulncheck`, extra linters, and
-secret checks. Implement from there; do not redesign them.
+`TODO.md` → "Verify and code quality" holds the chosen direction for: `govulncheck` and extra linters.
+Implement from there; do not redesign them.

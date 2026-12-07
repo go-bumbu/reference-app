@@ -18,8 +18,10 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
+      # The whole history: make secrets-range scans the commits of the PR, which a shallow clone does not have.
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
+          fetch-depth: 0
           persist-credentials: false
 
       # make test runs with -race, which needs cgo and gcc: ubuntu-latest has both.
@@ -64,3 +66,11 @@ jobs:
 
       - name: Verify
         run: make verify
+
+      # make verify scans the working tree; this scans each commit of the PR, so a secret added and removed again
+      # inside the branch fails too. Also after a failing verify, so one run reports both.
+      - name: Scan the PR commits for secrets
+        if: ${{ !cancelled() }}
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: make secrets-range BASE="$BASE_SHA"

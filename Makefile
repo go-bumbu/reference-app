@@ -124,6 +124,25 @@ spell: $(TYPOS) ## check docs and code for typos (allowed words and exclusions i
 	@$(TYPOS)
 	@echo "✅ typos found no typos"
 
+# gitleaks (https://github.com/gitleaks/gitleaks) is pinned in tools/go.mod; its rules and allowlist are in
+# .gitleaks.toml. `gitleaks dir` scans the files of the working tree, untracked ones included, so a new file is caught
+# before it is committed; the config allowlists the gitignored build, dependency and local data paths. --redact keeps a
+# found secret out of the output, which a CI log would publish.
+.PHONY: secrets
+secrets: ## scan the working tree, untracked files included, for committed secrets with gitleaks (.gitleaks.toml)
+	@$(GO_TOOL) gitleaks dir . --config=.gitleaks.toml --no-banner --redact --verbose
+	@echo "✅ gitleaks found no secrets in the working tree"
+
+# The commits BASE..HEAD, which CI runs on a pull request with BASE=<base sha>, so a secret added and removed again
+# inside the branch fails too: `make secrets` no longer sees it in the working tree. It needs the history of the range
+# (CI checks out with fetch-depth: 0): a BASE that is not a local commit fails instead of scanning nothing.
+.PHONY: secrets-range
+secrets-range: ## scan the commits BASE..HEAD for secrets with gitleaks (BASE=<commit>; CI: the PR base)
+	@if [ -z "$(BASE)" ]; then echo "❌ BASE is not set: make secrets-range BASE=<commit>"; exit 1; fi
+	@git rev-parse --quiet --verify "$(BASE)^{commit}" >/dev/null || { echo "❌ BASE $(BASE) is not a local commit"; exit 1; }
+	@$(GO_TOOL) gitleaks git . --config=.gitleaks.toml --no-banner --redact --verbose --log-opts="$(BASE)..HEAD"
+	@echo "✅ gitleaks found no secrets in the commits $(BASE)..HEAD"
+
 benchmark: ## run go benchmarks
 	@go test -run=^$$ -bench=. ./...
 
@@ -212,7 +231,7 @@ ui-test: ## run the web UI type check and unit tests (needs node)
 .PHONY: verify
 verify: ## run all checks; runs every check and fails if any fail
 	@fail=0; \
-	for target in mod-verify tidy-check go-floor-check test license-check lint lint-sh lint-actions spell coverage spec-lint ui-test ui-build; do \
+	for target in mod-verify tidy-check go-floor-check test license-check lint lint-sh lint-actions spell secrets coverage spec-lint ui-test ui-build; do \
 		echo "==================== make $$target ===================="; \
 		$(MAKE) --no-print-directory $$target || fail=1; \
 	done; \

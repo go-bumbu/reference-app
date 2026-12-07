@@ -1,7 +1,7 @@
 # Build and release — verify gates, CI and release process, goreleaser, deb, container image
 
 How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webui/.nvmrc`, `.golangci.yaml`,
-`.spectral.yaml`, `_typos.toml`, `.testcoverage.yml`, `zarf/allowedLicenses.json`,
+`.spectral.yaml`, `_typos.toml`, `.gitleaks.toml`, `.testcoverage.yml`, `zarf/allowedLicenses.json`,
 `.github/workflows/{ci,release,fuzz}.yml`, `.github/golangci-lint-matcher.json`, both `.goreleaser*.yaml` files and
 `zarf/{packaging,docker}/`. Then apply the renames in [README.md](README.md). Background:
 [../agents/testing.md](../agents/testing.md) and [../agents/releasing.md](../agents/releasing.md).
@@ -16,13 +16,15 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webu
 | `make lint-sh` | shellcheck, pinned by `SHELLCHECK_VERSION`, on every committed `*.sh` (the deb's `zarf/packaging/` scripts) |
 | `make lint-actions` | actionlint (pinned in `tools/go.mod`, with the pinned shellcheck for `run:` blocks) and zizmor `--offline` (pinned by `ZIZMOR_VERSION`) on `.github/workflows` |
 | `make spell` | typos, pinned by `TYPOS_VERSION`, on every file git does not ignore; exclusions and allowed words in `_typos.toml` |
+| `make secrets` | gitleaks (pinned in `tools/go.mod`) on the working tree, untracked files included (`gitleaks dir .`); `.gitleaks.toml` extends the default rules and allowlists only the gitignored build, dependency and local data paths |
+| `make secrets-range` | gitleaks on the commits `BASE..HEAD` (`BASE=<commit>`): CI runs it with the PR base, so a secret added and removed again inside a branch fails; not part of `verify`, which has no base |
 | `make spec-lint` | spectral on the OpenAPI spec |
 | `make ui-test` | `vue-tsc` + Vitest |
 | `make ui-build` | `npm run build` into the gitignored `webui/dist`, after `make ui-prepare`; catches a broken production build without touching the embedded UI |
 | `make mod-verify` | `go mod download` + `go mod verify`: the module cache matches `go.sum` |
 | `make tidy-check` | `go mod tidy -diff` for `go.mod` and `go -C tools mod tidy -diff` for `tools/go.mod`: fails when either is not tidy |
 | `make go-floor-check` | the `go` line of `go.mod` is not above `GO_FLOOR`, the minimum Go your consumers inherit |
-| `make verify` | mod-verify, tidy-check, go-floor-check, test, license-check, lint, lint-sh, lint-actions, spell, coverage, spec-lint, ui-test, ui-build |
+| `make verify` | mod-verify, tidy-check, go-floor-check, test, license-check, lint, lint-sh, lint-actions, spell, secrets, coverage, spec-lint, ui-test, ui-build |
 | `make fuzz` | every fuzz target for `FUZZTIME` (10s) each; random, so not part of `verify` |
 
 - **Coverage gate: at least 70% per package and 85% in total** across `internal/` and `libs/`, checked by
@@ -56,7 +58,7 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webu
   checksums file, so their sha256 per platform is pinned next to the version (`SHELLCHECK_SHA256_<os>_<arch>`,
   `TYPOS_SHA256_<os>_<arch>`, `ZIZMOR_SHA256_<os>_<arch>`): update those with the version. `make print-VAR` prints a pin
   or path for CI. Add `/bin/` to your `.gitignore`: `make tag` and goreleaser refuse a dirty tree. Go tools (actionlint,
-  go-licence-detector, go-test-coverage) go in `tools/go.mod`, spectral's version in `SPECTRAL_VERSION` (run through
+  gitleaks, go-licence-detector, go-test-coverage) go in `tools/go.mod`, spectral's version in `SPECTRAL_VERSION` (run through
   npx), and Node's in `webui/.nvmrc`, which setup-node reads through `node-version-file`. The workflows hold no tool
   version of their own: they run `make tools` and the make targets.
 - `verify` runs every target, collects the failures and fails at the end, so one run reports all of them.
@@ -92,7 +94,10 @@ repo when you copy it:
   (`node-version-file: webui/.nvmrc`), then runs `make tools`, `make ui-prepare` and `make verify`. `verify` runs
   every check and reports every failure, so one job loses nothing to a job per check, and a target added to `verify`
   reaches CI without a workflow change. `ui-build` in `verify` catches a broken production build before a tag does;
-  `package-ui` stays out, since it reinstalls `node_modules` and overwrites the embedded UI.
+  `package-ui` stays out, since it reinstalls `node_modules` and overwrites the embedded UI. Last, also after a
+  failing `verify`, it runs `make secrets-range BASE=<PR base sha>` (the sha passed through `env:`, not written into
+  the shell): `make secrets` in `verify` sees only the working tree, so this catches a secret added and removed again
+  inside the branch. The checkout fetches the whole history (`fetch-depth: 0`) for it.
 - `release.yml`: runs on `v*.*.*` tags only, with the goreleaser pinned in the Makefile (`make tools`, then
   `"$(make -s print-GORELEASER)" release --clean`). Its jobs ask for their own write permissions (the workflow
   grants none), and setup-go and setup-node cache nothing, so a release never restores a cache another run wrote.
@@ -101,9 +106,10 @@ repo when you copy it:
   It caches `$(go env GOCACHE)/fuzz` between runs, also after a failing run, so fuzzing resumes instead of restarting
   from the seeds, and on a failure uploads the new `testdata/fuzz` files as an artifact. A human commits that input
   with its fix, so the workflow needs only `contents: read`.
-- Every `run:` step of `ci.yml` that runs a check is a make target, with the same pinned tools as a local run, and no step uses a tool
-  action (such as golangci-lint-action) or an install step of its own, so CI and local cannot drift. Keep it that
-  way: a tool version or a CI-only check written into a workflow drifts from the local one. Two steps run no check.
+- Every `run:` step of `ci.yml` that runs a check is a make target, with the same pinned tools as a local run, and
+  no step uses a tool action (such as golangci-lint-action or gitleaks-action, which needs a paid license for an
+  organisation) or an install step of its own, so CI and local cannot drift. Keep it that way: a tool version or a
+  CI-only check written into a workflow drifts from the local one. Two steps run no check.
   One reads a pin through make: it echoes `make -s print-GOLANGCI_LINT_VERSION` into `GITHUB_OUTPUT` for the
   analysis cache key below. The other runs nothing: it registers the problem matcher
   `.github/golangci-lint-matcher.json` (`echo "::add-matcher::…"`) before `make verify`, so the

@@ -15,7 +15,7 @@ how to build another app from this one.
 - curl, tar, and sha256sum or shasum, for `make tools`
 - docker, only for `make test-alldbs`
 
-golangci-lint, goreleaser, shellcheck, typos, zizmor, actionlint, go-licence-detector and go-test-coverage need no install: make fetches the pinned versions (see Tools).
+golangci-lint, goreleaser, shellcheck, typos, zizmor, actionlint, gitleaks, go-licence-detector and go-test-coverage need no install: make fetches the pinned versions (see Tools).
 
 ## Common tasks
 
@@ -28,16 +28,19 @@ make fmt            # format the Go code in place (gofumpt and gci), the fix for
 make lint-sh        # shellcheck on the committed shell scripts (the pinned binary of bin/)
 make lint-actions   # actionlint and zizmor on the GitHub workflows of .github/workflows
 make spell          # typos on docs and code (allowed words in _typos.toml)
+make secrets        # gitleaks on the working tree, untracked files included (config in .gitleaks.toml)
+make secrets-range BASE=main  # gitleaks on the commits BASE..HEAD, as CI does with the PR base
 make tools          # download the pinned tools into bin/
 make spec-lint      # lint the OpenAPI spec with spectral
 make ui-test        # web UI type check and unit tests
 make ui-build       # web UI production build into webui/dist (run make ui-prepare once first)
-make verify         # the full check: tests, license check, lint, coverage gate, spec lint, UI tests, UI build
+make verify         # the full check: tests, license check, lint, secret scan, coverage gate, spec lint, UI tests, UI build
 ```
 
 Run `make verify` before opening a PR. It runs every check and fails at the end if any failed, so one run
 reports all of them. CI runs the same `make verify` on every PR, and only on PRs (the `ci` workflow: `make tools`,
-`make ui-prepare`, `make verify`), so it runs exactly the local checks; it does not run Postgres. See
+`make ui-prepare`, `make verify`, then `make secrets-range` with the PR base, so a secret added and removed again
+inside the branch fails too), so it runs exactly the local checks; it does not run Postgres. See
 [docs/agents/testing.md](docs/agents/testing.md).
 
 ## Tools
@@ -52,7 +55,7 @@ Tool versions are pinned in one place, shared by local make and CI:
   zizmor publish no checksums file, so their sha256 per platform is pinned in `SHELLCHECK_SHA256_<os>_<arch>`,
   `TYPOS_SHA256_<os>_<arch>` and `ZIZMOR_SHA256_<os>_<arch>`: update those together with the version, from the
   digests GitHub lists for the release assets.
-- **Go tools** (actionlint, go-licence-detector, go-test-coverage): `tools/go.mod`, a separate module, run through `go tool -modfile=tools/go.mod`.
+- **Go tools** (actionlint, gitleaks, go-licence-detector, go-test-coverage): `tools/go.mod`, a separate module, run through `go tool -modfile=tools/go.mod`.
   Bump with `go -C tools get -tool <module>@<version>` and `go -C tools mod tidy`. Never run
   `go mod tidy -modfile=tools/go.mod` (or `go get -modfile=...`) from the root: it acts on the main module.
   `make tidy-check` (part of `make verify`) fails when `go.mod` or `tools/go.mod` is not tidy.
