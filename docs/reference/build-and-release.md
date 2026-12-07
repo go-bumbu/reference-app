@@ -10,7 +10,8 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webu
 | Target | Runs |
 |---|---|
 | `make test` / `make test-alldbs` | Go tests with `-race` (needs cgo) and `-shuffle` on a fixed seed (`TEST_SHUFFLE`, `on` for a random order); the second adds Postgres through testdbs (needs docker) |
-| `make lint` | golangci-lint v2, the release binary pinned by `GOLANGCI_LINT_VERSION` and downloaded into `bin/` (`make tools`) |
+| `make lint` | golangci-lint v2, the release binary pinned by `GOLANGCI_LINT_VERSION` and downloaded into `bin/` (`make tools`); checks formatting too |
+| `make fmt` | `golangci-lint fmt` with the same binary: rewrites the Go files with the formatters of `.golangci.yaml`; the fix for `make lint`, not part of `verify` |
 | `make lint-sh` | shellcheck, pinned by `SHELLCHECK_VERSION`, on every committed `*.sh` (the deb's `zarf/packaging/` scripts) |
 | `make spell` | typos, pinned by `TYPOS_VERSION`, on every file git does not ignore; exclusions and allowed words in `_typos.toml` |
 | `make spec-lint` | spectral on the OpenAPI spec |
@@ -28,7 +29,9 @@ How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webu
   per-package profile credits to the test's own package, so its numbers would only drag the total down. Raise the
   thresholds over time, and never lower them to get a green build.
 - **Lint**: the `standard` linters plus `gosec`, complexity limits (`gocyclo` 15, `gocognit` 15, `nestif` 6, all
-  skipped in tests), and `nolintlint` set so every `//nolint` names its linter and gives a reason.
+  skipped in tests), and `nolintlint` set so every `//nolint` names its linter and gives a reason. The `formatters:`
+  section adds `gofumpt` and `gci` (groups: standard, default, `localmodule`) to the same run, so an unformatted
+  file fails `make lint`; `localmodule` reads the module path from `go.mod`, so nothing needs renaming.
 - **License check**: `go-licence-detector` checks every module, indirect ones included, against
   `zarf/allowedLicenses.json`. Review the list for your project's license. It and `go-test-coverage` are pinned in
   `tools/go.mod`, a separate module that keeps tool dependencies out of the main `go.mod`, and run through

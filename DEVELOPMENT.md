@@ -23,7 +23,8 @@ golangci-lint, goreleaser, shellcheck, typos, go-licence-detector and go-test-co
 make help           # list all targets
 make test           # fast Go tests
 make test-alldbs    # Go tests on every database, Postgres included (needs docker)
-make lint           # golangci-lint (the pinned binary of bin/)
+make lint           # golangci-lint (the pinned binary of bin/), formatting included
+make fmt            # format the Go code in place (gofumpt and gci), the fix for a formatting failure of make lint
 make lint-sh        # shellcheck on the committed shell scripts (the pinned binary of bin/)
 make spell          # typos on docs and code (allowed words in _typos.toml)
 make tools          # download the pinned tools into bin/
@@ -45,7 +46,7 @@ Tool versions are pinned in one place, shared by local make and CI:
 - **Release binaries** (golangci-lint, goreleaser, shellcheck, typos): `GOLANGCI_LINT_VERSION`,
   `GORELEASER_VERSION`, `SHELLCHECK_VERSION` and `TYPOS_VERSION` at the top of the `Makefile`. `make tools` downloads
   them into the gitignored `bin/`, the version in the file name, and checks them against the release's checksums;
-  `make lint`, `make build`, `make lint-sh` and `make spell` fetch them on first use. To bump one, change the
+  `make lint`, `make fmt`, `make build`, `make lint-sh` and `make spell` fetch them on first use. To bump one, change the
   variable; the next run downloads the new version. shellcheck and typos publish no checksums file, so their sha256
   per platform is pinned in `SHELLCHECK_SHA256_<os>_<arch>` and `TYPOS_SHA256_<os>_<arch>`: update those together
   with the version, from the digests GitHub lists for the release assets.

@@ -10,7 +10,8 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
 | `make test` | `go test ./... -race -shuffle=$(TEST_SHUFFLE)` — the fast suite, SQLite only; writes the cover profile `coverage.out` |
 | `make test-alldbs` | `go test ./... -race -shuffle=$(TEST_SHUFFLE) -cover` with `TESTDBS_ALL=1`: module tests on Postgres too (needs docker) |
 | `make coverage` | the coverage gate: `go-test-coverage` with `.testcoverage.yml` on `coverage.out`; runs no tests, so run `make test` first |
-| `make lint` | `golangci-lint run` with the pinned release binary `bin/golangci-lint-$(GOLANGCI_LINT_VERSION)`, downloaded and checksum-checked on first use (`make tools`); none needed on `PATH` |
+| `make lint` | `golangci-lint run` with the pinned release binary `bin/golangci-lint-$(GOLANGCI_LINT_VERSION)`, downloaded and checksum-checked on first use (`make tools`); none needed on `PATH`. It checks formatting too: a file the formatters of `.golangci.yaml` would change fails it |
+| `make fmt` | `golangci-lint fmt` with the same binary: rewrites the Go files with the formatters (`gofumpt`, `gci`), the fix for a formatting failure of `make lint`; not a gate and not in `verify` |
 | `make lint-sh` | shellcheck on every committed `*.sh` (`git ls-files '*.sh'`: today `zarf/packaging/*.sh`) with the pinned release binary `bin/shellcheck-$(SHELLCHECK_VERSION)` (`make tools`). The shell of workflow `run:` blocks is left to actionlint, and Makefile recipes are not checked |
 | `make spell` | typos with the pinned release binary `bin/typos-$(TYPOS_VERSION)` (`make tools`) on every file git does not ignore, dotfiles included: docs, comments, strings and identifiers. `_typos.toml` holds the exclusions (`go.sum`, `webui/package-lock.json`, `**/testdata/fuzz/**`, `TODO.md`) and the allowed words: add a false positive there with a comment, fix a real typo |
 | `make spec-lint` | spectral on `docs/openapi/api-v0.yaml` with `.spectral.yaml`, failing on warnings |
@@ -47,7 +48,11 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
   stays at v2.19.0, the last on Go 1.26).
 - **Lint**: `standard` linters plus `nolintlint`, `gocyclo` (15), `gocognit` (15), `nestif` (6) and `gosec`;
   complexity linters are skipped in `_test.go`. A `//nolint` must name the linter and explain itself — fix the code
-  instead when you can.
+  instead when you can. The `formatters:` of `.golangci.yaml` are part of the same run: `gofumpt` (a stricter
+  `gofmt`) and `gci` with the import groups standard library, third party, then this module (`localmodule`, read from
+  `go.mod`, so a copied project needs no rename). A formatting issue fails `make lint`; run `make fmt` to fix it
+  (`golangci-lint fmt --diff` shows the change first). No `goimports`: as a check it adds nothing over `gci`, since
+  the compiler already rejects unused or missing imports.
 - **Fuzzing**: the parsers of untrusted input have fuzz targets: `FuzzParse` (`libs/keyscope`: no panic, errors
   are `*ParseError`, a grant parses back from its `Scopes`) and `FuzzValidateCron` (`internal/jobs`: no panic, the
   normalized cron validates again to itself). The deterministic gate is their seed corpus: the `f.Add` seeds plus the

@@ -32,6 +32,19 @@ linters:
     nestif:
       min-complexity: 6   # Default: 5
 
+# `golangci-lint run` (make lint) reports unformatted files as issues; `golangci-lint fmt` (make fmt) rewrites them.
+formatters:
+  enable:
+    - gofumpt # a stricter gofmt
+    - gci # import grouping and order; goimports would add nothing as a check: the compiler rejects unused or missing imports
+  settings:
+    gci:
+      # std lib, then third party, then this module's own packages; localmodule reads the module path from go.mod, so a
+      # copied project needs no rename here
+      sections:
+        - standard
+        - default
+        - localmodule
 
 output:
   sort-order:

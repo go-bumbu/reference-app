@@ -71,8 +71,14 @@ test-alldbs: ## run go tests on every database, Postgres included (needs docker)
 	@TESTDBS_ALL=1 go test ./... $(GO_TEST_FLAGS) -covermode=atomic -cover
 
 # golangci-lint (https://github.com/golangci/golangci-lint) is the pinned release binary of bin/, fetched on first use.
-lint: $(GOLANGCI_LINT) ## run go linter
+lint: $(GOLANGCI_LINT) ## run go linter (formatting included: gofumpt and gci, see .golangci.yaml)
 	@$(GOLANGCI_LINT) run
+
+# The fix for the formatting issues of `make lint`: it rewrites the files with the formatters of .golangci.yaml. Not part
+# of verify, which only checks.
+.PHONY: fmt
+fmt: $(GOLANGCI_LINT) ## format the go code in place (gofumpt and gci, the formatters of .golangci.yaml)
+	@$(GOLANGCI_LINT) fmt
 
 # shellcheck (https://github.com/koalaman/shellcheck) is the pinned release binary of bin/, fetched on first use. It
 # checks the committed *.sh files only: the shell of workflow run: blocks is left to actionlint (which runs shellcheck on
