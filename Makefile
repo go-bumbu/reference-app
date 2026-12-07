@@ -8,6 +8,14 @@ PWD_DIR := ${CURDIR}
 # file name, and checks them against the release's checksums. Bump a version here and the next run fetches it.
 GOLANGCI_LINT_VERSION := v2.13.2
 GORELEASER_VERSION := v2.20.5
+# shellcheck publishes no checksums file, so its sha256 per platform is pinned here: update them with the version, from
+# the sha256 digest GitHub lists for each release asset (gh release view --repo koalaman/shellcheck <version> --json
+# assets), checked against a download of your own.
+SHELLCHECK_VERSION := v0.12.0
+SHELLCHECK_SHA256_linux_amd64 := 11b3672390576d2dc9d7172d52d51a90f917100b07e0f840a1a96bcc6bc9294e
+SHELLCHECK_SHA256_linux_arm64 := 67c620344c90f87fe229844d537bc45499c9e6bb93efeb136d0ccf05b6f51aed
+SHELLCHECK_SHA256_darwin_amd64 := 5d7d970bb3b1f4bbc085bb832931732628969873df9e13678cd0204ab540fc65
+SHELLCHECK_SHA256_darwin_arm64 := c014f7e5f766d68c9ce6f2cd322f8c2b7e531dc7ad7f008b30ec76b6d606a307
 # spectral runs through npx, which fetches this exact version.
 SPECTRAL_VERSION := 6.15.0
 
@@ -29,6 +37,9 @@ GORELEASER := $(TOOLS_BIN)/goreleaser-$(GORELEASER_VERSION)
 # goreleaser names its archives goreleaser_<Os>_<arch> with Darwin/Linux and x86_64.
 GORELEASER_OS = $(patsubst darwin,Darwin,$(patsubst linux,Linux,$(TOOLS_OS)))
 GORELEASER_ARCH = $(patsubst amd64,x86_64,$(TOOLS_ARCH))
+SHELLCHECK := $(TOOLS_BIN)/shellcheck-$(SHELLCHECK_VERSION)
+# shellcheck names its archives shellcheck-<version>.<os>.<arch> with x86_64 and aarch64.
+SHELLCHECK_ARCH = $(patsubst arm64,aarch64,$(patsubst amd64,x86_64,$(TOOLS_ARCH)))
 
 default: help
 
@@ -53,6 +64,14 @@ test-alldbs: ## run go tests on every database, Postgres included (needs docker)
 # golangci-lint (https://github.com/golangci/golangci-lint) is the pinned release binary of bin/, fetched on first use.
 lint: $(GOLANGCI_LINT) ## run go linter
 	@$(GOLANGCI_LINT) run
+
+# shellcheck (https://github.com/koalaman/shellcheck) is the pinned release binary of bin/, fetched on first use. It
+# checks the committed *.sh files only: the shell of workflow run: blocks is left to actionlint (which runs shellcheck on
+# them; planned in TODO.md), and Makefile recipes are not checked.
+.PHONY: lint-sh
+lint-sh: $(SHELLCHECK) ## run shellcheck on every committed shell script
+	@git ls-files -z '*.sh' | xargs -0 -r $(SHELLCHECK)
+	@echo "✅ shellcheck found no issues"
 
 benchmark: ## run go benchmarks
 	@go test -run=^$$ -bench=. ./...
@@ -148,7 +167,7 @@ ui-test: ## run the web UI type check and unit tests (needs node)
 .PHONY: verify
 verify: ## run all checks; runs every check and fails if any fail
 	@fail=0; \
-	for target in mod-verify tidy-check go-floor-check test license-check lint coverage spec-lint ui-test ui-build; do \
+	for target in mod-verify tidy-check go-floor-check test license-check lint lint-sh coverage spec-lint ui-test ui-build; do \
 		echo "==================== make $$target ===================="; \
 		$(MAKE) --no-print-directory $$target || fail=1; \
 	done; \
@@ -217,11 +236,12 @@ build: package-ui $(GORELEASER) ## use goreleaser to build to current OS/Arch, w
 #==========================================================================================
 ##@ Tools
 #==========================================================================================
-# fetch-release: download a release archive and its checksums file, check the archive's sha256, and install one binary
-# from it. Arguments: 1 release download URL, 2 archive name, 3 checksums file name ("<sha256>  <file>" lines), 4 path of
-# the binary in the archive, 5 target file. tar -xf detects the compression (.tar.gz, .tar.xz). The binary is copied
-# next to the target and renamed onto it, so an interrupted run never leaves a half-written tool behind. The checksums
-# come from the same release as the archive: they catch a corrupt download, not a compromised release.
+# fetch-release: download a release archive, check its sha256, and install one binary from it. Arguments: 1 release
+# download URL, 2 archive name, 3 the expected sha256: the name of the release's checksums file ("<sha256>  <file>"
+# lines), or sha256:<hex> pinned in this Makefile for a release that publishes none, 4 path of the binary in the
+# archive, 5 target file. tar -xf detects the compression (.tar.gz, .tar.xz). The binary is copied next to the target
+# and renamed onto it, so an interrupted run never leaves a half-written tool behind. A checksums file comes from the
+# same release as the archive: it catches a corrupt download, not a compromised release; a pinned sha256 catches both.
 define fetch-release
 @case "$(TOOLS_OS)/$(TOOLS_ARCH)" in \
 	linux/amd64|linux/arm64|darwin/amd64|darwin/arm64) ;; \
@@ -230,8 +250,11 @@ esac; \
 tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \
 echo "downloading $(1)/$(2)" && \
 curl -fsSL --retry 3 -o "$$tmp/$(2)" "$(1)/$(2)" && \
-curl -fsSL --retry 3 -o "$$tmp/checksums" "$(1)/$(3)" && \
-want=$$(awk -v f="$(2)" '$$2 == f || $$2 == "*" f { print $$1 }' "$$tmp/checksums") && \
+case "$(3)" in \
+	sha256:*) want="$(3)"; want="$${want#sha256:}" ;; \
+	*) curl -fsSL --retry 3 -o "$$tmp/checksums" "$(1)/$(3)" && \
+		want=$$(awk -v f="$(2)" '$$2 == f || $$2 == "*" f { print $$1 }' "$$tmp/checksums") ;; \
+esac && \
 got=$$($(SHA256) "$$tmp/$(2)" | awk '{ print $$1 }') && \
 if [ -z "$$want" ] || [ "$$want" != "$$got" ]; then \
 	echo "❌ checksum mismatch for $(2): want '$$want', got '$$got'"; \
@@ -251,8 +274,11 @@ $(GOLANGCI_LINT):
 $(GORELEASER):
 	$(call fetch-release,https://github.com/goreleaser/goreleaser/releases/download/$(GORELEASER_VERSION),goreleaser_$(GORELEASER_OS)_$(GORELEASER_ARCH).tar.gz,checksums.txt,goreleaser,$@)
 
+$(SHELLCHECK):
+	$(call fetch-release,https://github.com/koalaman/shellcheck/releases/download/$(SHELLCHECK_VERSION),shellcheck-$(SHELLCHECK_VERSION).$(TOOLS_OS).$(SHELLCHECK_ARCH).tar.gz,sha256:$(SHELLCHECK_SHA256_$(TOOLS_OS)_$(TOOLS_ARCH)),shellcheck-$(SHELLCHECK_VERSION)/shellcheck,$@)
+
 .PHONY: tools
-tools: $(GOLANGCI_LINT) $(GORELEASER) ## download the pinned tools into bin/ (and the Go tools of tools/go.mod)
+tools: $(GOLANGCI_LINT) $(GORELEASER) $(SHELLCHECK) ## download the pinned tools into bin/ (and the Go tools of tools/go.mod)
 	@go -C tools mod download
 
 # Print a make variable, so CI reads the pins and tool paths from here: `make -s print-GORELEASER_VERSION`.

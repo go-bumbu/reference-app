@@ -11,13 +11,14 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
 | `make test-alldbs` | `go test ./... -race -shuffle=$(TEST_SHUFFLE) -cover` with `TESTDBS_ALL=1`: module tests on Postgres too (needs docker) |
 | `make coverage` | the coverage gate on `coverage.out`; runs no tests, so run `make test` first |
 | `make lint` | `golangci-lint run` with the pinned release binary `bin/golangci-lint-$(GOLANGCI_LINT_VERSION)`, downloaded and checksum-checked on first use (`make tools`); none needed on `PATH` |
+| `make lint-sh` | shellcheck on every committed `*.sh` (`git ls-files '*.sh'`: today `zarf/packaging/*.sh`) with the pinned release binary `bin/shellcheck-$(SHELLCHECK_VERSION)` (`make tools`). The shell of workflow `run:` blocks is left to actionlint, and Makefile recipes are not checked |
 | `make spec-lint` | spectral on `docs/openapi/api-v0.yaml` with `.spectral.yaml`, failing on warnings |
 | `make ui-test` | `vue-tsc --noEmit` + `vitest run` in `webui/` |
 | `make ui-build` | `npm run build` in `webui/`: the production build, into the gitignored `webui/dist`; it leaves the embedded UI (`app/spa/files/ui`) alone and does not reinstall `node_modules`, so run `make ui-prepare` first. `make package-ui` (the release build) is not part of `verify` |
 | `make mod-verify` | `go mod download` + `go mod verify`: fails when a downloaded module does not match `go.sum` (download first, since `go mod verify` skips modules not in the cache) |
 | `make tidy-check` | `go mod tidy -diff` for the main module and `go -C tools mod tidy -diff` for `tools/go.mod`: prints the diff and fails when either `go.mod`/`go.sum` pair is not tidy; changes nothing. Fix with `go mod tidy` or `go -C tools mod tidy`, never `-modfile=tools/go.mod` |
 | `make go-floor-check` | fails when the `go` line of `go.mod` (`go list -m`) is above `GO_FLOOR` (1.26.0), compared with `sort -V`: `go get` raises it silently and every consumer inherits it; raise `GO_FLOOR` on purpose. It does not check `tools/go.mod`: keep that `go` line at or below the one of `go.mod` (the Go CI installs), and give it no `toolchain` line, or CI downloads a newer Go |
-| `make verify` | `mod-verify` + `tidy-check` + `go-floor-check` + `test` + `license-check` + `lint` + `coverage` + `spec-lint` + `ui-test` + `ui-build`; runs every check, then fails if any failed; benchmarks and fuzzing are not part of it, run `make benchmark` / `make fuzz` |
+| `make verify` | `mod-verify` + `tidy-check` + `go-floor-check` + `test` + `license-check` + `lint` + `lint-sh` + `coverage` + `spec-lint` + `ui-test` + `ui-build`; runs every check, then fails if any failed; benchmarks and fuzzing are not part of it, run `make benchmark` / `make fuzz` |
 | `make fuzz` | every fuzz target (`go test -list '^Fuzz' ./...`) for `FUZZTIME` (10s) each; random, so not a gate and not in `verify` |
 
 **Before calling work done run `make verify`, plus `make test-alldbs` when a store or migration changed.**
