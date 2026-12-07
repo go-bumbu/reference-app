@@ -31,6 +31,12 @@ workflow holds no goreleaser version of its own. Node comes from `webui/.nvmrc`.
   in both goreleaser configs in step with the module path.
 - **The embedded UI is whatever `app/spa/files/ui` holds at build time**, so every release path keeps the
   `package-ui → goreleaser` order ([web-ui.md](web-ui.md)).
+- **Least privilege, no cache**: the workflow grants `permissions: {}` by default, and each job only the writes it
+  needs (linux: `contents` + `packages`; macos: `contents`). setup-go and setup-node cache nothing (`cache: false`,
+  `package-manager-cache: false`), so a release never restores a cache another run wrote (cache poisoning).
+  `make lint-actions` (zizmor) fails on a setup-go or setup-node cache here, and, while the workflow has more than
+  one job, on write permissions the jobs inherit from the workflow level. It does not check which writes each job
+  grants itself; reviewers check those.
 
 ## Debian package (`zarf/packaging/`)
 
