@@ -25,6 +25,8 @@ app/spa/files/ui/*
 !app/spa/files/ui/.gitkeep
 webui/node_modules/
 webui/dist/
+# npm or vitest run from the repository root
+/node_modules/
 
 # project databases
 **/__tests__
