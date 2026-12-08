@@ -19,6 +19,7 @@ const (
 // jobsServer answers the jobs paths with canned responses. A run of "busy"
 // is reused (200), "full" has a full queue (429).
 func jobsServer(t *testing.T) http.Handler {
+	t.Helper()
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.EscapedPath() + "?" + r.URL.RawQuery {
 		case "GET /api/v0/jobs?":

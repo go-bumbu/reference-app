@@ -86,5 +86,16 @@ in the apps:
 ## Making the tiers visible
 
 Copy `.go-deps-view.config` and adjust the package globs. [go-deps-view](https://github.com/candy-tools/go-deps-view)
-then draws the import graph along the tiers. It does not enforce them. To turn the rules into lint failures, add a
-`depguard` rule to `.golangci.yaml` (planned, not done, in reference-app).
+then draws the import graph along the tiers. It does not enforce them, and it cannot express module-to-module rules.
+
+To turn the rules into lint failures, copy the two `depguard` rules of `.golangci.yaml` and replace the module path
+in their four deny entries (marked `# TODO replace`). One rule matches the files under `internal/`, the other those
+under `libs/`; both deny `<module>/app` and `<module>/internal`. A deny entry is a prefix, and each module is one
+package, so the `internal/` rule also stops a module from importing another. depguard applies every rule whose files
+match, so the two rules guard every new module and lib with no change. Keep them without exemptions for tests;
+add no rule for `app/`, which may share freely, or between libs, which may build on each other. The `internal/`
+rule also flags a module's external test package (`package notes_test`) importing the module itself; reference-app
+has in-package tests only. When a module grows subpackages, exclude it from the catch-all and give it its own lax
+rule that also allows its own path in two forms: `<module>/internal/<name>$` (exact: the module itself) and
+`<module>/internal/<name>/` (its subpackages only); a bare prefix would also allow `internal/<name>x`. See
+[../agents/architecture.md](../agents/architecture.md) → "Layering".

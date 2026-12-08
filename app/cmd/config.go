@@ -12,10 +12,12 @@ import (
 
 	"github.com/go-bumbu/config"
 	"github.com/go-bumbu/db/gormdb"
+
 	"github.com/go-bumbu/reference-app/app/router"
 	"github.com/go-bumbu/reference-app/internal/jobs"
 )
 
+// AppCfg is the configuration of the application: defaults, then the .env file, the config file and the env vars.
 type AppCfg struct {
 	Server serverCfg
 	Obs    obsCfg `config:"Observability"`
@@ -28,6 +30,7 @@ type AppCfg struct {
 	Msgs []Msg
 }
 
+// Env is the Env section of the config: the log level and the production mode.
 type Env struct {
 	LogLevel string
 	// Production masks API error bodies: no internal detail reaches the client.
@@ -36,7 +39,9 @@ type Env struct {
 
 // serverCfg configures the main HTTP server.
 type serverCfg struct {
-	BindIp string
+	// The tag keeps the YAML key BindIp. The env var REFAPP_SERVER_BINDIP is upper
+	// case either way.
+	BindIP string `config:"BindIp"`
 	Port   int
 	// TrustedProxies are the CIDRs or bare IPs of the reverse proxies in front
 	// of the server. The request log takes the client ip from X-Forwarded-For,
@@ -47,19 +52,21 @@ type serverCfg struct {
 }
 
 func (c serverCfg) Addr() string {
-	return listenAddr(c.BindIp, c.Port)
+	return listenAddr(c.BindIP, c.Port)
 }
 
 // obsCfg configures the observability server (metrics, health, ready).
 // Enabled false means the server is never started at all.
 type obsCfg struct {
 	Enabled bool
-	BindIp  string
-	Port    int
+	// The tag keeps the YAML key BindIp. The env var REFAPP_OBSERVABILITY_BINDIP is
+	// upper case either way.
+	BindIP string `config:"BindIp"`
+	Port   int
 }
 
 func (c obsCfg) Addr() string {
-	return listenAddr(c.BindIp, c.Port)
+	return listenAddr(c.BindIP, c.Port)
 }
 
 // authCfg selects how requests are authenticated; see router.AuthCfg.
@@ -163,13 +170,14 @@ func listenAddr(bindIP string, port int) string {
 	return bindIP + ":" + strconv.Itoa(port)
 }
 
+// Msg is a message of the config loader, kept until the logger exists.
 type Msg struct {
 	Level string
 	Msg   string
 }
 
-// EnvVarPrefix is the prefix of the env vars that override config values,
-// use like: REFAPP_ENV_LOGLEVEL=debug
+// EnvVarPrefix is the prefix of the env vars that override config values: REFAPP_ENV_LOGLEVEL=debug sets
+// Env.LogLevel.
 const EnvVarPrefix = "REFAPP" // TODO replace the env prefix
 
 // configSearchPaths is where the config file is looked up when no -c flag is
@@ -197,15 +205,15 @@ func resolveConfigFile(flagValue string, searchPaths []string) (path string, man
 	return "", false
 }
 
-// defaultCfg represents the basic set of sensible defaults
+// defaultCfg holds the default config values, the lowest precedence of getAppCfg.
 var defaultCfg = AppCfg{
 	Server: serverCfg{
-		BindIp: "",
+		BindIP: "",
 		Port:   8080,
 	},
 	Obs: obsCfg{
 		Enabled: false,
-		BindIp:  "",
+		BindIP:  "",
 		Port:    9090,
 	},
 	DB: dbCfg{

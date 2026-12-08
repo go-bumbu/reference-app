@@ -1,0 +1,16 @@
+# Git hooks, run by lefthook (https://github.com/evilmartians/lefthook), pinned in tools/go.mod. `make hooks` installs
+# them into .git/hooks; see DEVELOPMENT.md. Each hook runs a make target and nothing else, so a hook run and a manual
+# run are the same check.
+#
+# The hook scripts call the pinned lefthook through this command; git runs hooks from the repo root, where the
+# relative -modfile path resolves.
+lefthook: go tool -modfile=tools/go.mod lefthook
+# A hook run never rewrites the installed hooks: `make hooks` is the one install step.
+no_auto_install: true
+
+# make check runs on the working tree, not only on the staged content: a change left unstaged is checked too, and can
+# fail or pass the commit. The hook stashes nothing, so it never touches your unstaged changes.
+pre-commit:
+  jobs:
+    - name: make check
+      run: make check

@@ -7,11 +7,12 @@ import (
 	"log/slog"
 
 	"github.com/go-bumbu/db/gormdb"
+	"github.com/spf13/cobra"
+
 	"github.com/go-bumbu/reference-app/app/logger"
 	"github.com/go-bumbu/reference-app/app/router"
 	"github.com/go-bumbu/reference-app/internal/notes"
 	"github.com/go-bumbu/reference-app/internal/tenants"
-	"github.com/spf13/cobra"
 )
 
 func seedCmd() *cobra.Command {
@@ -22,7 +23,7 @@ func seedCmd() *cobra.Command {
 		Long: fmt.Sprintf("seed adds a demo tag tree and notes for user %q of tenant %q, the identity of auth "+
 			"method none, to the configured database. It is not idempotent: every run adds the demo data again.",
 			router.DefaultUser, router.DefaultTenant),
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, _ []string) error {
 			return runSeed(cmd.Context(), configFile)
 		},
 	}

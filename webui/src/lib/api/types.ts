@@ -65,12 +65,15 @@ export interface Job {
     schedules: JobSchedule[]
 }
 
-// A cron schedule of a job; cron is the stored 6-field form (seconds first).
+// A cron schedule of a job; cron is the stored Quartz form (seconds first): 6 fields,
+// or 7 with a year field (`*`, `?`, or a number, list, range or step of years from
+// 1970 to 2261).
 export interface JobSchedule {
     id: string
     cron: string
     enabled: boolean
-    // Absent while the schedule is disabled.
+    // Absent while the schedule is disabled, and on an enabled one whose cron never
+    // fires again (its last date passed after it was saved).
     nextRunAt?: string
     createdAt: string
     updatedAt: string

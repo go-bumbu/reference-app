@@ -1,0 +1,19 @@
+# Coverage gate of `make coverage`, read by go-test-coverage (https://github.com/vladopajic/go-test-coverage), pinned
+# in tools/go.mod. Paths are relative to the module root (the module path of go.mod is stripped) and are regexps.
+
+# The cover profile `make test` writes; the Makefile passes its COVER_PROFILE instead.
+profile: coverage.out
+
+threshold:
+  # Every package of internal/ and libs/ on its own.
+  package: 70
+  # internal/ and libs/ together.
+  total: 85
+
+# app/ is wiring, covered by the router and process tests but not gated: tests in one package exercise another (the
+# router tests run app/router/handlers), which a per-package profile does not count, so its numbers mean nothing.
+# Excluded paths count neither per package nor in the total.
+exclude:
+  paths:
+    - ^app/
+    - ^main\.go$

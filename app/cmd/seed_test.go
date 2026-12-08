@@ -2,10 +2,12 @@ package cmd
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/go-bumbu/db/gormdb/gormdbtest"
 	"github.com/go-bumbu/db/gormdb/sqlite"
+
 	"github.com/go-bumbu/reference-app/app/router"
 	"github.com/go-bumbu/reference-app/internal/notes"
 	"github.com/go-bumbu/reference-app/internal/tenants"
@@ -77,15 +79,15 @@ func toTags(dts []demoTag) []notes.Tag {
 
 // tagNames renders a tree as "a(b,c),d" so order and nesting compare at once.
 func tagNames(tags []notes.Tag) string {
-	s := ""
+	var b strings.Builder
 	for i, tag := range tags {
 		if i > 0 {
-			s += ","
+			b.WriteString(",")
 		}
-		s += tag.Name
+		b.WriteString(tag.Name)
 		if len(tag.Children) > 0 {
-			s += "(" + tagNames(tag.Children) + ")"
+			b.WriteString("(" + tagNames(tag.Children) + ")")
 		}
 	}
-	return s
+	return b.String()
 }

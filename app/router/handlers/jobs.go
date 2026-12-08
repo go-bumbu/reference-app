@@ -10,9 +10,10 @@ import (
 	"time"
 
 	"github.com/go-bumbu/http/problemjson"
+	"github.com/gorilla/mux"
+
 	"github.com/go-bumbu/reference-app/app/reqctx"
 	"github.com/go-bumbu/reference-app/internal/jobs"
-	"github.com/gorilla/mux"
 )
 
 // JobsService is what the jobs handler needs from the internal/jobs module.
@@ -146,8 +147,10 @@ func (h *JobsHandler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := jobListResponse{Items: make([]jobResponse, 0, len(list))}
 	for _, j := range list {
-		jr := jobResponse{Name: j.Name, Title: j.Title, Description: j.Description,
-			Schedules: make([]scheduleResponse, 0, len(j.Schedules))}
+		jr := jobResponse{
+			Name: j.Name, Title: j.Title, Description: j.Description,
+			Schedules: make([]scheduleResponse, 0, len(j.Schedules)),
+		}
 		for _, s := range j.Schedules {
 			jr.Schedules = append(jr.Schedules, toScheduleResponse(s))
 		}

@@ -59,8 +59,10 @@ Keep these behaviours:
 
 ## Logging (`app/logger`)
 
-- `log/slog` only. `GetDefault` uses a coloured console handler on a TTY, and JSON with RFC 3339 UTC times otherwise
-  (systemd, containers).
+- `log/slog` only. `GetDefault` uses a coloured console handler on a TTY, and JSON otherwise (systemd, containers).
+  The JSON handler writes the record time and every time attribute, in a group or from a `slog.LogValuer` too, in UTC
+  as RFC 3339 with nanoseconds. A time nested in a struct, pointer, slice or map value keeps its own zone, as
+  `encoding/json` writes it: log such a time as its own `slog.Time` attribute when it must be UTC.
 - Pass the `*slog.Logger` down from the composition root. Never use the global `slog` default in modules or libs.
 - Tag every line with `slog.String("component", "<area>")` (`startup`, `config`, `db`, `auth`, `<server name>`)
   so logs can be filtered by area.

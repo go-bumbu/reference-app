@@ -98,7 +98,7 @@ func TestClientAgainstRouter(t *testing.T) {
 
 	// the problem responses map onto the client's errors
 	_, err = alice.CreateNote(ctx, client.NoteInput{Title: "  "})
-	var p *client.Problem
+	var p *client.ProblemError
 	if !errors.Is(err, client.ErrValidation) || !errors.As(err, &p) || len(p.Errors) == 0 || p.Errors[0].Pointer != "/title" {
 		t.Errorf("empty title: got %v", err)
 	}

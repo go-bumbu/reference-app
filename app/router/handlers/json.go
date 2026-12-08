@@ -1,3 +1,6 @@
+// Package handlers holds the HTTP handlers of the API: each turns a request into calls to what serves it (a business
+// module, the API-key service, the request identity or the build info) and the result into an HTTP response, with
+// every error written as problem+json.
 package handlers
 
 import (

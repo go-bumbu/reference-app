@@ -5,9 +5,8 @@ on:
       - 'v*.*.*'
       - 'v*.*.*-*'
 
-permissions:
-  contents: write
-  packages: write   # push the container image to ghcr.io
+# No permission by default: each job asks for the ones it needs.
+permissions: {}
 
 jobs:
   # ===========================================================================
@@ -16,6 +15,9 @@ jobs:
   linux:
     name: linux + windows
     runs-on: ubuntu-latest
+    permissions:
+      contents: write   # create the GitHub release
+      packages: write   # push the container image to ghcr.io
     # Pure-Go builds (CGO_ENABLED=0 in .goreleaser.yaml) produce static binaries
     # with no glibc floor, so the runner image does not constrain which
     # distributions the artifacts run on and no cross-compilers are needed.
@@ -23,22 +25,30 @@ jobs:
       CGO_ENABLED: 0
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
+      # No Go module or npm cache, here and in the macOS job: a release must not
+      # restore a cache another run wrote (cache poisoning), and it runs rarely
+      # enough that its speed does not matter.
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
+
+      # Downloads the goreleaser pinned in the Makefile (GORELEASER_VERSION)
+      # into bin/, the same binary `make build` uses locally.
+      - name: Install pinned tools
+        run: make tools
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22'
-          cache: 'npm'
-          cache-dependency-path: webui/package-lock.json
+          node-version-file: webui/.nvmrc
+          package-manager-cache: false
 
       # Builds the SPA into app/spa/files/ui (embedded by every binary) and
       # leaves webui/dist for the refapp-spa.zip archive.
@@ -48,24 +58,21 @@ jobs:
       # The container image (dockers_v2) is multi-arch; QEMU runs the arm64
       # stage's `apk add` on the amd64 runner.
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
+        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
       - name: Log in to GitHub Container Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run GoReleaser
-        uses: goreleaser/goreleaser-action@v6
-        with:
-          distribution: goreleaser
-          version: '~> v2'
-          args: release --clean
+        run: |
+          "$(make -s print-GORELEASER)" release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # release the tag that triggered the run: when a final tag shares a
@@ -80,36 +87,38 @@ jobs:
     name: macos
     needs: linux
     runs-on: macos-latest
+    permissions:
+      contents: write   # append the macOS archives to the release
     env:
       CGO_ENABLED: 0
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
+
+      - name: Install pinned tools
+        run: make tools
 
       - name: Setup Node.js
-        uses: actions/setup-node@v6
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: '22'
-          cache: 'npm'
-          cache-dependency-path: webui/package-lock.json
+          node-version-file: webui/.nvmrc
+          package-manager-cache: false
 
       - name: Build frontend
         run: make package-ui
 
       - name: Run GoReleaser
-        uses: goreleaser/goreleaser-action@v6
-        with:
-          distribution: goreleaser
-          version: '~> v2'
-          args: release --clean --config .goreleaser-darwin.yaml
+        run: |
+          "$(make -s print-GORELEASER)" release --clean --config .goreleaser-darwin.yaml
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # same tag as the linux job, so macOS appends to the right release

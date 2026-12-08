@@ -105,10 +105,13 @@ The tag tree is a closure table kept by [`github.com/go-bumbu/closure-tree`](htt
 
 `New` runs `AutoMigrate` for the module's rows on every start. It adds tables, columns and indexes but never drops
 or renames; a rename or a type change needs a hand-written step in the module's `migrate` until a versioned
-migration tool is chosen. Nothing in `TODO.md` picks one yet — ask before introducing one.
+migration tool is chosen. None is chosen yet — ask before introducing one.
 
 ## Tests
 
 Module tests run on every database via [go-bumbu/testdbs](https://github.com/go-bumbu/testdbs): `TestMain` registers
 `SqliteNoCgo` always and Postgres (in docker) only under `TESTDBS_ALL=1` (`make test-alldbs`); `forEachDB` gives
-each subtest a fresh database. `app/` tests use one SQLite file in `t.TempDir()`.
+each subtest a fresh database. testdbs hands back the same database for the same name, so the `forEachDB` of
+`internal/jobs` and `internal/notes` puts a sequence number before the test name and `go test -count=N` gets a fresh
+one per run; the `forEachDB` of `internal/tenants` names it after the test alone, so a run again reuses the database
+of the earlier one (its tests pass with `-count=N` all the same). `app/` tests use one SQLite file in `t.TempDir()`.

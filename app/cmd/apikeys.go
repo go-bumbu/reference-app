@@ -6,12 +6,13 @@ import (
 	"fmt"
 	"log/slog"
 
-	"github.com/go-bumbu/reference-app/app/router"
-	"github.com/go-bumbu/reference-app/internal/tenants"
 	"github.com/go-bumbu/userauth"
 	"github.com/go-bumbu/userauth/service/pat"
 	patdb "github.com/go-bumbu/userauth/service/pat/store/db"
 	"gorm.io/gorm"
+
+	"github.com/go-bumbu/reference-app/app/router"
+	"github.com/go-bumbu/reference-app/internal/tenants"
 )
 
 // newAPIKeys builds the service that mints and verifies API keys: userauth's
@@ -21,7 +22,7 @@ import (
 // router then serves no key management and accepts no key.
 func newAPIKeys(cfg AppCfg, db *gorm.DB, owners *tenants.Service, l *slog.Logger) (*pat.Service, error) {
 	if cfg.Auth.Method != router.AuthProxy {
-		return nil, nil
+		return nil, nil //nolint:nilnil // a nil service is the documented "API keys off", which the router checks for
 	}
 	store, err := patdb.New(db)
 	if err != nil {

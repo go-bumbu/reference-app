@@ -33,9 +33,12 @@ import (
 	"gorm.io/gorm"
 )
 
+// The length limits of a note, in characters (runes); a longer title or body is a ValidationError.
 const (
+	// MaxTitleLen is the longest title; the title column has the same size.
 	MaxTitleLen = 200
-	MaxBodyLen  = 10_000
+	// MaxBodyLen is the longest body.
+	MaxBodyLen = 10_000
 )
 
 // ErrNotFound is returned when a note does not exist.

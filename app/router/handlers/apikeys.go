@@ -9,10 +9,11 @@ import (
 	"unicode/utf8"
 
 	"github.com/go-bumbu/http/problemjson"
-	"github.com/go-bumbu/reference-app/app/reqctx"
-	"github.com/go-bumbu/reference-app/libs/keyscope"
 	"github.com/go-bumbu/userauth/service/pat"
 	"github.com/gorilla/mux"
+
+	"github.com/go-bumbu/reference-app/app/reqctx"
+	"github.com/go-bumbu/reference-app/libs/keyscope"
 )
 
 // MaxAPIKeyNameLen bounds an API key's name; it is the limit of the token service.

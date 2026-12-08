@@ -1,0 +1,81 @@
+# The PR gate: one job that runs `make verify`, the same target a local run uses, so CI and local cannot drift and a
+# check added to verify reaches CI without a workflow change. verify runs every check and reports every failure, so
+# one job loses nothing to a job per check. Shows up on a PR as `ci / verify`.
+# PRs only: main is reached by merging a PR that already passed it, so a merge does not rerun it; `make tag` runs
+# `make verify` locally on the commit it tags.
+# Every run: step that runs a check is a make target, so the tool versions come from one place: the
+# Makefile, tools/go.mod, go.mod and webui/.nvmrc. No tool action and no install step of its own. Two other steps run
+# no check: one reads the golangci-lint pin through make (`make -s print-GOLANGCI_LINT_VERSION`) for the analysis
+# cache key, and one registers a problem matcher, which runs nothing.
+name: ci
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      # The whole history: make secrets-range scans the commits of the PR, which a shallow clone does not have.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # make test runs with -race, which needs cgo and gcc: ubuntu-latest has both.
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            tools/go.sum
+
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: webui/.nvmrc
+          cache: 'npm'
+          cache-dependency-path: webui/package-lock.json
+
+      - name: Download pinned tools
+        run: make tools
+
+      - name: Install web UI dependencies
+        run: make ui-prepare
+
+      - name: Read the golangci-lint version
+        id: golangci-lint
+        run: echo "version=$(make -s print-GOLANGCI_LINT_VERSION)" >> "$GITHUB_OUTPUT"
+
+      # golangci-lint's analysis cache, one entry per linter version and go.sum. New dependencies restore the latest
+      # entry of the same linter version, whose results for unchanged packages still apply; a new version starts empty.
+      # This cache and the Go and npm caches of setup-go and setup-node are scoped to the PR: a PR run reads its own
+      # PR's caches and those of the base branch, and this workflow never runs on main to fill the latter. It stays
+      # pull_request only all the same, so every check runs once (a merge to main is not rechecked): a new PR starts
+      # with cold caches, and reruns of the same PR hit them.
+      - name: Cache the golangci-lint analysis
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/golangci-lint
+          key: golangci-lint-${{ runner.os }}-${{ steps.golangci-lint.outputs.version }}-${{ hashFiles('go.sum') }}
+          restore-keys: golangci-lint-${{ runner.os }}-${{ steps.golangci-lint.outputs.version }}-
+
+      # Turns the `file:line:col: message (linter)` lines make lint prints inside make verify into inline PR
+      # annotations.
+      - name: Annotate golangci-lint issues
+        run: echo "::add-matcher::.github/golangci-lint-matcher.json"
+
+      - name: Verify
+        run: make verify
+
+      # make verify scans the working tree; this scans each commit of the PR, so a secret added and removed again
+      # inside the branch fails too. HEAD is the PR's merge commit, and HEAD^1 its first parent, the tip of the branch
+      # the PR merges into: the range holds the PR's commits and the merge commit, no commit of the base branch. Also
+      # after a failing verify, so one run reports both.
+      - name: Scan the PR commits for secrets
+        if: ${{ !cancelled() }}
+        run: make secrets-range BASE=HEAD^1

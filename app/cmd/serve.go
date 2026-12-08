@@ -50,7 +50,7 @@ func serveWithGracefulShutdown(l *slog.Logger, servers []namedServer, shutdown f
 		rootCancel()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), appShutdownTimeout)
 		defer cancel()
-		return shutdown(shutdownCtx)
+		return shutdown(shutdownCtx) //nolint:contextcheck // gctx is already canceled here; the hook needs its own budget
 	})
 
 	err := g.Wait()
@@ -63,10 +63,19 @@ func serveWithGracefulShutdown(l *slog.Logger, servers []namedServer, shutdown f
 
 // serveHTTP binds the listener first, so a bind error (port in use, bad address)
 // is returned synchronously instead of being lost in a goroutine. It serves until
-// ctx is canceled and then shuts the server down.
+// ctx is canceled and then shuts the server down. A ctx canceled before the bind
+// is a clean stop: Listen then fails (a hostname needs a lookup, which the
+// canceled ctx aborts), and serveHTTP returns nil instead of that error. Any
+// Listen error on a canceled ctx is a clean stop, a real bind error included: a
+// stop was already requested, and when a failing sibling server canceled ctx, the
+// errgroup returns that server's error.
 func serveHTTP(ctx context.Context, srv *http.Server, l *slog.Logger, name string) error {
-	ln, err := net.Listen("tcp", srv.Addr)
+	var lc net.ListenConfig
+	ln, err := lc.Listen(ctx, "tcp", srv.Addr)
 	if err != nil {
+		if ctx.Err() != nil {
+			return nil
+		}
 		return fmt.Errorf("%s server listen: %w", name, err)
 	}
 	serveErr := make(chan error, 1)
@@ -86,7 +95,7 @@ func serveHTTP(ctx context.Context, srv *http.Server, l *slog.Logger, name strin
 	// it never cancels their request context, so a slow handler runs to completion
 	// regardless of the grace period. Close drops the remaining connections, which
 	// is what actually cancels the request context and lets the process exit.
-	if err := srv.Shutdown(shutdownCtx); err != nil {
+	if err := srv.Shutdown(shutdownCtx); err != nil { //nolint:contextcheck // ctx is already canceled here; the grace period needs its own budget
 		l.Warn(name+" server shutdown error, closing remaining connections",
 			slog.String("component", name), slog.String("error", err.Error()))
 		if cerr := srv.Close(); cerr != nil {

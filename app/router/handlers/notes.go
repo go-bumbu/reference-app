@@ -7,9 +7,10 @@ import (
 	"time"
 
 	"github.com/go-bumbu/http/problemjson"
+	"github.com/gorilla/mux"
+
 	"github.com/go-bumbu/reference-app/app/reqctx"
 	"github.com/go-bumbu/reference-app/internal/notes"
-	"github.com/gorilla/mux"
 )
 
 // NotesService is what the notes handler needs from the internal/notes module.

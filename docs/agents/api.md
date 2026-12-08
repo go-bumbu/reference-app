@@ -22,8 +22,8 @@ See [architecture.md](architecture.md) for the tiers, [auth-and-tenancy.md](auth
 | `DELETE /api/v0/tags/{tagId}` | protected | delete the tag and its subtree, taking them off the notes; `204` |
 | `GET /api/v0/jobs` | protected | the jobs the app defines, each with the tenant's schedules of it |
 | `POST /api/v0/jobs/{jobName}/runs` | protected | queue a run for the tenant: `202` + `Location`, or `200` with the tenant's run already waiting or running; `429` when the queue is full |
-| `POST /api/v0/jobs/{jobName}/schedules` | protected | add a cron schedule; `201` + `Location`; `422` for a bad cron, one firing more than once a minute, or a 6th schedule |
-| `PATCH` / `DELETE /api/v0/jobs/{jobName}/schedules/{scheduleId}` | protected | change the cron or pause / resume (absent fields untouched); delete, `204` |
+| `POST /api/v0/jobs/{jobName}/schedules` | protected | add a cron schedule; `201` + `Location`; `422` for a bad cron (a number out of its field's range in a list of any field, as month 0 in `0,1` or minute 60 in `0,60`, and a year field naming a year after 2261 included: fire times after 2262-04-11 overflow int64 nanoseconds), one firing more than once a minute, one naming no date that exists (a day of the month none of its months has, such as 30 February or 31 April, or 29 February only with a year field that takes no leap year), an enabled one that never fires again (every date it names has passed, such as a year that has passed; a disabled one is stored), or a 6th schedule |
+| `PATCH` / `DELETE /api/v0/jobs/{jobName}/schedules/{scheduleId}` | protected | change the cron or pause / resume (absent fields untouched), `422` when the schedule would be enabled with a cron that never fires again (pointer `/cron` when the patch sets the cron, else `/enabled`): an enabled schedule whose last date passed after it was saved shows no `nextRunAt` (the scheduler skips it at startup and drops it after its last fire), and a patch that leaves it enabled without a cron that fires again, even `{}`, is that `422` (`/enabled` without a cron, `/cron` with one that has also passed), refused before the scheduler is touched, until `enabled` is false or the cron fires again; delete, `204` |
 | `GET /api/v0/job-runs` | protected | the tenant's runs, newest first, with progress while running |
 | `GET /api/v0/job-runs/{runId}` | protected | one run; another tenant's is `404` |
 | `POST /api/v0/job-runs/{runId}/cancel` | protected | cancel a waiting run or stop a running one; `204`, also for a run that already ended |
@@ -106,7 +106,7 @@ not a positive int64 names no tag: `404`. A tenant holds at most `notes.MaxTagsP
 1. Edit the spec; run `make spec-lint`.
 2. Add the module method (business rules, typed errors) — [database.md](database.md).
 3. Add the handler in `app/router/handlers/<area>.go`: extend the consumer-side interface, map wire structs.
-4. Mount it in `attachApiV0` with `m.protected(method, path, rule, handler)`, or `m.public` for a public one. `rule`
+4. Mount it in `attachAPIV0` with `m.protected(method, path, rule, handler)`, or `m.public` for a public one. `rule`
    is what an API key needs: `keyscope.Closed()` unless the route is meant for scripts, else `keyscope.Area("<area>")`
    (a new area becomes grantable by being declared). Mirror it in the spec (`security`, `x-api-key-scope`, `403`);
    `TestOpenAPIKeyScopes` fails when they disagree.
@@ -124,11 +124,11 @@ body is validated against its schema.
 ## Go client (`libs/client`)
 
 Hand-written against the spec, stdlib only, shares no types with the server. API failures come back as
-`*client.Problem`, matching `client.ErrNotFound`, `ErrUnauthorized`, `ErrForbidden`, `ErrValidation`, `ErrConflict`
+`*client.ProblemError`, matching `client.ErrNotFound`, `ErrUnauthorized`, `ErrForbidden`, `ErrValidation`, `ErrConflict`
 and `ErrQueueFull` with `errors.Is`. `RunJob` reports a `200` (a run already in flight) as `reused`.
 `WithHeader` lets development code play the trusted proxy; `WithAPIKey` sends a key to `/api/key/v0` instead.
 
 ## Versioning
 
-`v0` makes no stability promise. A breaking `v1` is a new spec file, a new `attachApiV1` with its own mount prefix
+`v0` makes no stability promise. A breaking `v1` is a new spec file, a new `attachAPIV1` with its own mount prefix
 and its own contract tests (and its own key-only mount); `isAPIPath` must then cover every prefix.

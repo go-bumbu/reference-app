@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -15,8 +16,6 @@ import (
 	"github.com/go-bumbu/testdbs"
 	"gorm.io/gorm"
 )
-
-func ptr[T any](v T) *T { return &v }
 
 // mustTag creates a tag or fails the test.
 func mustTag(t *testing.T, svc *Service, a Actor, name string, parentID uint) Tag {
@@ -101,7 +100,7 @@ func TestTagTree(t *testing.T) {
 		if _, err := svc.CreateTag(ctx, acme, TagInput{Name: "garden", ParentID: home.ID}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := svc.CreateTag(ctx, acme, TagInput{Name: "last", AfterID: ptr(work.ID)}); err != nil {
+		if _, err := svc.CreateTag(ctx, acme, TagInput{Name: "last", AfterID: new(work.ID)}); err != nil {
 			t.Fatal(err)
 		}
 
@@ -133,8 +132,10 @@ func TestCreateTagValidation(t *testing.T) {
 			{name: "name too long", in: TagInput{Name: strings.Repeat("a", MaxTagNameLen+1)}, wantField: "name"},
 			{name: "missing parent", in: TagInput{Name: "x", ParentID: 99999}, wantField: "parentId"},
 			{name: "parent of another tenant", in: TagInput{Name: "x", ParentID: foreign.ID}, wantField: "parentId"},
-			{name: "after a tag under another parent", in: TagInput{Name: "x", ParentID: work.ID, AfterID: ptr(home.ID)},
-				wantField: "afterId"},
+			{
+				name: "after a tag under another parent", in: TagInput{Name: "x", ParentID: work.ID, AfterID: new(home.ID)},
+				wantField: "afterId",
+			},
 		}
 		for _, tc := range tests {
 			t.Run(tc.name, func(t *testing.T) {
@@ -176,18 +177,20 @@ func TestUpdateTag(t *testing.T) {
 		q1 := mustTag(t, svc, acme, "q1", reports.ID)
 		// work(reports(q1)),home
 
-		renamed, err := svc.UpdateTag(ctx, acme, reports.ID, TagPatch{Name: ptr(" papers ")})
+		renamed, err := svc.UpdateTag(ctx, acme, reports.ID, TagPatch{Name: new(" papers ")})
 		if err != nil {
 			t.Fatalf("rename: %v", err)
 		}
-		want := Tag{ID: reports.ID, ParentID: work.ID, Name: "papers",
-			Children: []Tag{{ID: q1.ID, ParentID: reports.ID, Name: "q1", Children: []Tag{}}}}
+		want := Tag{
+			ID: reports.ID, ParentID: work.ID, Name: "papers",
+			Children: []Tag{{ID: q1.ID, ParentID: reports.ID, Name: "q1", Children: []Tag{}}},
+		}
 		if !reflect.DeepEqual(renamed, want) {
 			t.Errorf("rename: got %+v, want %+v", renamed, want)
 		}
 
 		// the subtree moves with the tag
-		moved, err := svc.UpdateTag(ctx, acme, reports.ID, TagPatch{ParentID: ptr(home.ID)})
+		moved, err := svc.UpdateTag(ctx, acme, reports.ID, TagPatch{ParentID: new(home.ID)})
 		if err != nil {
 			t.Fatalf("move: %v", err)
 		}
@@ -199,7 +202,7 @@ func TestUpdateTag(t *testing.T) {
 		}
 
 		// to the root, after a sibling
-		if _, err := svc.UpdateTag(ctx, acme, q1.ID, TagPatch{ParentID: ptr(uint(0)), AfterID: ptr(work.ID)}); err != nil {
+		if _, err := svc.UpdateTag(ctx, acme, q1.ID, TagPatch{ParentID: new(uint(0)), AfterID: new(work.ID)}); err != nil {
 			t.Fatalf("move to root: %v", err)
 		}
 		if got, want := treeOutline(t, svc, acme), "work,q1,home(papers)"; got != want {
@@ -207,7 +210,7 @@ func TestUpdateTag(t *testing.T) {
 		}
 
 		// reorder alone, and first among the siblings
-		if _, err := svc.UpdateTag(ctx, acme, home.ID, TagPatch{AfterID: ptr(uint(0))}); err != nil {
+		if _, err := svc.UpdateTag(ctx, acme, home.ID, TagPatch{AfterID: new(uint(0))}); err != nil {
 			t.Fatalf("reorder: %v", err)
 		}
 		if got, want := treeOutline(t, svc, acme), "home(papers),work,q1"; got != want {
@@ -215,7 +218,7 @@ func TestUpdateTag(t *testing.T) {
 		}
 
 		// a rename to its own name, a move to its own parent and an empty patch change nothing
-		for _, p := range []TagPatch{{Name: ptr("home")}, {ParentID: ptr(uint(0))}, {}} {
+		for _, p := range []TagPatch{{Name: new("home")}, {ParentID: new(uint(0))}, {}} {
 			got, err := svc.UpdateTag(ctx, acme, home.ID, p)
 			if err != nil {
 				t.Fatalf("no-op patch %+v: %v", p, err)
@@ -249,20 +252,28 @@ func TestUpdateTagRefusals(t *testing.T) {
 			patch     TagPatch
 			wantField string
 		}{
-			{name: "empty name", id: work.ID, patch: TagPatch{Name: ptr(" ")}, wantField: "name"},
-			{name: "under itself", id: work.ID, patch: TagPatch{ParentID: ptr(work.ID)}, wantField: "parentId"},
-			{name: "under its descendant", id: work.ID, patch: TagPatch{ParentID: ptr(reports.ID)}, wantField: "parentId"},
-			{name: "under a missing tag", id: work.ID, patch: TagPatch{ParentID: ptr(uint(99999))}, wantField: "parentId"},
-			{name: "under another tenant's tag", id: work.ID, patch: TagPatch{ParentID: ptr(foreign.ID)},
-				wantField: "parentId"},
-			{name: "after a tag of another parent", id: reports.ID, patch: TagPatch{AfterID: ptr(home.ID)},
-				wantField: "afterId"},
-			{name: "after itself", id: work.ID, patch: TagPatch{AfterID: ptr(work.ID)}, wantField: "afterId"},
+			{name: "empty name", id: work.ID, patch: TagPatch{Name: new(" ")}, wantField: "name"},
+			{name: "under itself", id: work.ID, patch: TagPatch{ParentID: new(work.ID)}, wantField: "parentId"},
+			{name: "under its descendant", id: work.ID, patch: TagPatch{ParentID: new(reports.ID)}, wantField: "parentId"},
+			{name: "under a missing tag", id: work.ID, patch: TagPatch{ParentID: new(uint(99999))}, wantField: "parentId"},
+			{
+				name: "under another tenant's tag", id: work.ID, patch: TagPatch{ParentID: new(foreign.ID)},
+				wantField: "parentId",
+			},
+			{
+				name: "after a tag of another parent", id: reports.ID, patch: TagPatch{AfterID: new(home.ID)},
+				wantField: "afterId",
+			},
+			{name: "after itself", id: work.ID, patch: TagPatch{AfterID: new(work.ID)}, wantField: "afterId"},
 			// the whole patch or nothing: the valid rename is not stored either
-			{name: "valid name, invalid move", id: work.ID, patch: TagPatch{Name: ptr("job"), ParentID: ptr(reports.ID)},
-				wantField: "parentId"},
-			{name: "valid move, invalid order", id: reports.ID, patch: TagPatch{ParentID: ptr(home.ID), AfterID: ptr(work.ID)},
-				wantField: "afterId"},
+			{
+				name: "valid name, invalid move", id: work.ID, patch: TagPatch{Name: new("job"), ParentID: new(reports.ID)},
+				wantField: "parentId",
+			},
+			{
+				name: "valid move, invalid order", id: reports.ID, patch: TagPatch{ParentID: new(home.ID), AfterID: new(work.ID)},
+				wantField: "afterId",
+			},
 		}
 		for _, tc := range tests {
 			t.Run(tc.name, func(t *testing.T) {
@@ -271,17 +282,17 @@ func TestUpdateTagRefusals(t *testing.T) {
 			})
 		}
 
-		if _, err := svc.UpdateTag(ctx, acme, home.ID, TagPatch{Name: ptr("work")}); !errors.Is(err, ErrTagExists) {
+		if _, err := svc.UpdateTag(ctx, acme, home.ID, TagPatch{Name: new("work")}); !errors.Is(err, ErrTagExists) {
 			t.Errorf("rename to a sibling's name: got %v, want ErrTagExists", err)
 		}
 		mustTag(t, svc, acme, "reports", home.ID)
-		if _, err := svc.UpdateTag(ctx, acme, reports.ID, TagPatch{ParentID: ptr(home.ID)}); !errors.Is(err, ErrTagExists) {
+		if _, err := svc.UpdateTag(ctx, acme, reports.ID, TagPatch{ParentID: new(home.ID)}); !errors.Is(err, ErrTagExists) {
 			t.Errorf("move next to a namesake: got %v, want ErrTagExists", err)
 		}
-		if _, err := svc.UpdateTag(ctx, acme, 99999, TagPatch{Name: ptr("x")}); !errors.Is(err, ErrTagNotFound) {
+		if _, err := svc.UpdateTag(ctx, acme, 99999, TagPatch{Name: new("x")}); !errors.Is(err, ErrTagNotFound) {
 			t.Errorf("missing tag: got %v, want ErrTagNotFound", err)
 		}
-		if _, err := svc.UpdateTag(ctx, acme, foreign.ID, TagPatch{Name: ptr("x")}); !errors.Is(err, ErrTagNotFound) {
+		if _, err := svc.UpdateTag(ctx, acme, foreign.ID, TagPatch{Name: new("x")}); !errors.Is(err, ErrTagNotFound) {
 			t.Errorf("another tenant's tag: got %v, want ErrTagNotFound", err)
 		}
 		if got, want := treeOutline(t, svc, acme), "work(reports),home(reports)"; got != want {
@@ -306,7 +317,7 @@ func TestTagOrderSurvivesManyReorders(t *testing.T) {
 			if i%2 == 1 {
 				id, want = b.ID, "a,b,c"
 			}
-			if _, err := svc.UpdateTag(ctx, acme, id, TagPatch{AfterID: ptr(a.ID)}); err != nil {
+			if _, err := svc.UpdateTag(ctx, acme, id, TagPatch{AfterID: new(a.ID)}); err != nil {
 				t.Fatalf("reorder %d: %v", i, err)
 			}
 			if got := treeOutline(t, svc, acme); got != want {
@@ -468,7 +479,7 @@ func TestListByTag(t *testing.T) {
 			{tag: 0, want: "untagged,on home,on q1 and work,on q1,on work"},
 		}
 		for _, tc := range tests {
-			t.Run(fmt.Sprint(tc.tag), func(t *testing.T) {
+			t.Run(strconv.FormatUint(uint64(tc.tag), 10), func(t *testing.T) {
 				list, err := svc.List(ctx, acme, ListOptions{TagID: tc.tag})
 				if err != nil {
 					t.Fatal(err)
@@ -508,7 +519,7 @@ func TestTagTenantIsolation(t *testing.T) {
 		}
 		// the same name is free in another tenant
 		mustTag(t, svc, globex, "work", 0)
-		if _, err := svc.UpdateTag(ctx, globex, work.ID, TagPatch{Name: ptr("x")}); !errors.Is(err, ErrTagNotFound) {
+		if _, err := svc.UpdateTag(ctx, globex, work.ID, TagPatch{Name: new("x")}); !errors.Is(err, ErrTagNotFound) {
 			t.Errorf("update: got %v, want ErrTagNotFound", err)
 		}
 		if err := svc.DeleteTag(ctx, globex, work.ID); !errors.Is(err, ErrTagNotFound) {
@@ -575,7 +586,7 @@ func TestTagsCancelledContext(t *testing.T) {
 		if _, err := svc.CreateTag(ctx, acme, TagInput{Name: "x"}); !errors.Is(err, context.Canceled) {
 			t.Errorf("create: got %v, want context.Canceled", err)
 		}
-		if _, err := svc.UpdateTag(ctx, acme, 1, TagPatch{Name: ptr("x")}); !errors.Is(err, context.Canceled) {
+		if _, err := svc.UpdateTag(ctx, acme, 1, TagPatch{Name: new("x")}); !errors.Is(err, context.Canceled) {
 			t.Errorf("update: got %v, want context.Canceled", err)
 		}
 		if err := svc.DeleteTag(ctx, acme, 1); !errors.Is(err, context.Canceled) {
@@ -609,7 +620,7 @@ func TestTagIDZeroIsNoTag(t *testing.T) {
 			if err := svc.DeleteTag(ctx, acme, id); !errors.Is(err, ErrTagNotFound) {
 				t.Errorf("delete %d: got %v, want ErrTagNotFound", id, err)
 			}
-			if _, err := svc.UpdateTag(ctx, acme, id, TagPatch{Name: ptr("x")}); !errors.Is(err, ErrTagNotFound) {
+			if _, err := svc.UpdateTag(ctx, acme, id, TagPatch{Name: new("x")}); !errors.Is(err, ErrTagNotFound) {
 				t.Errorf("update %d: got %v, want ErrTagNotFound", id, err)
 			}
 			if _, err := svc.AddNoteTag(ctx, acme, note.ID, id); !errors.Is(err, ErrTagNotFound) {
@@ -689,7 +700,7 @@ func TestConcurrentCreateOfOneName(t *testing.T) {
 	for _, target := range testdbs.DBs() {
 		if target.DbType() == "postgres" {
 			t.Run(target.DbType(), func(t *testing.T) {
-				concurrentCreateOfOneName(t, target.ConnDbName(t.Name()))
+				concurrentCreateOfOneName(t, target.ConnDbName(freshDBName(t)))
 			})
 		}
 	}
@@ -704,12 +715,10 @@ func concurrentCreateOfOneName(t *testing.T, db *gorm.DB) {
 		errs := make(chan error, n)
 		var wg sync.WaitGroup
 		for range n {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
+			wg.Go(func() {
 				_, err := svc.CreateTag(ctx, acme, TagInput{Name: "work"})
 				errs <- err
-			}()
+			})
 		}
 		wg.Wait()
 		close(errs)

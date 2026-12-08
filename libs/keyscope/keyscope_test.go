@@ -7,14 +7,14 @@ import (
 	"testing"
 )
 
-func registry(t *testing.T, rules ...Rule) *Registry {
-	t.Helper()
+func registry(tb testing.TB, rules ...Rule) *Registry {
+	tb.Helper()
 	g := NewRegistry()
 	for _, r := range rules {
 		g.Register(r)
 	}
 	if err := g.Err(); err != nil {
-		t.Fatalf("Err: %v", err)
+		tb.Fatalf("Err: %v", err)
 	}
 	return g
 }
@@ -106,36 +106,41 @@ func TestCheck(t *testing.T) {
 	read, _ := g.Parse([]string{"notes:read"})
 	write, _ := g.Parse([]string{"notes:write"})
 	tests := []struct {
-		name     string
-		rule     Rule
-		grant    Grant
-		method   string
-		wantErr  error
-		wantHave Level
+		name    string
+		rule    Rule
+		grant   Grant
+		method  string
+		wantErr error // a sentinel, matched with errors.Is
+		// wantDenied expects a *DeniedError whose Have is wantHave
+		wantDenied bool
+		wantHave   Level
 	}{
 		{name: "read key reads", rule: Area("notes"), grant: read, method: http.MethodGet},
 		{name: "read key heads", rule: Area("notes"), grant: read, method: http.MethodHead},
 		{name: "write key reads", rule: Area("notes"), grant: write, method: http.MethodGet},
 		{name: "write key writes", rule: Area("notes"), grant: write, method: http.MethodDelete},
-		{name: "read key cannot write", rule: Area("notes"), grant: read, method: http.MethodPost,
-			wantErr: &DeniedError{}, wantHave: Read},
-		{name: "other area", rule: Area("jobs"), grant: write, method: http.MethodGet,
-			wantErr: &DeniedError{}, wantHave: None},
+		{
+			name: "read key cannot write", rule: Area("notes"), grant: read, method: http.MethodPost,
+			wantDenied: true, wantHave: Read,
+		},
+		{
+			name: "other area", rule: Area("jobs"), grant: write, method: http.MethodGet,
+			wantDenied: true, wantHave: None,
+		},
 		{name: "explicit level beats the method", rule: AreaAt("notes", Read), grant: read, method: http.MethodPost},
 		{name: "any key", rule: AnyKey(), grant: Grant{}, method: http.MethodGet},
 		{name: "closed", rule: Closed(), grant: write, method: http.MethodGet, wantErr: ErrClosed},
-		{name: "zero grant", rule: Area("notes"), grant: Grant{}, method: http.MethodGet,
-			wantErr: &DeniedError{}, wantHave: None},
+		{name: "unknown kind fails closed", rule: Rule{kind: 99}, grant: write, method: http.MethodGet, wantErr: ErrClosed},
+		{
+			name: "zero grant", rule: Area("notes"), grant: Grant{}, method: http.MethodGet,
+			wantDenied: true, wantHave: None,
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
 			err := Check(tc.rule, tc.grant, tc.method)
-			switch want := tc.wantErr.(type) {
-			case nil:
-				if err != nil {
-					t.Fatalf("got %v, want nil", err)
-				}
-			case *DeniedError:
+			switch {
+			case tc.wantDenied:
 				var de *DeniedError
 				if !errors.As(err, &de) {
 					t.Fatalf("got %v, want a *DeniedError", err)
@@ -143,9 +148,13 @@ func TestCheck(t *testing.T) {
 				if de.Have != tc.wantHave || de.Area == "" || de.Error() == "" {
 					t.Errorf("got %+v, want Have %v", de, tc.wantHave)
 				}
+			case tc.wantErr != nil:
+				if !errors.Is(err, tc.wantErr) {
+					t.Fatalf("got %v, want %v", err, tc.wantErr)
+				}
 			default:
-				if !errors.Is(err, want) {
-					t.Fatalf("got %v, want %v", err, want)
+				if err != nil {
+					t.Fatalf("got %v, want nil", err)
 				}
 			}
 		})

@@ -132,7 +132,8 @@ the new one (codex: `apps.App.FormerKeys`), and move the rows to the new key in 
   column, list order, data surviving a new `Service` on the same db, a cancelled context, `New` without a db,
   tenant isolation, and fail-closed without a tenant.
 - Inject a fixed clock through `Cfg.Now`. Never sleep to get distinct timestamps.
-- Keep each module at 70% coverage or more: the gate is per package.
+- Keep each module at 70% coverage or more: the gate is per package (`.testcoverage.yml`), plus 85% over
+  `internal/` and `libs/` together.
 - **A lib with several backends gets one conformance suite** that every backend runs (codex: `libs/blobstore`,
   filesystem and S3). A new backend is done when it passes the suite.
 - Golden-file tests (rendered images, generated output) keep the goldens local: they are gitignored, the test

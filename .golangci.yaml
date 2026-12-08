@@ -7,6 +7,35 @@ linters:
     - gocognit
     - nestif
     - gosec
+    # correctness
+    - errorlint # errors compared or type-asserted without errors.Is / errors.As, or wrapped without %w
+    - nilerr # a non-nil error checked, then nil returned
+    - nilnil # nil result and nil error returned together
+    - bodyclose # an HTTP response body never closed
+    - noctx # a request, listener or dial without a context
+    - contextcheck # a function that receives a context but calls on with a new one
+    - rowserrcheck # sql.Rows.Err not checked
+    - sqlclosecheck # sql.Rows or sql.Stmt never closed
+    - forcetypeassert # a type assertion without the ok result
+    - exhaustive # a switch over an enum that misses a value
+    # idiom and modern go
+    - gocritic # bug-prone and non-idiomatic code: the default checks plus the diagnostic tag (see settings)
+    - revive # golint's successor: its default rules, exported and package-comments included
+    - modernize # code a newer go release writes shorter: min/max, slices, maps, range over int, new(expr)
+    - intrange # a counting for loop that can range over an int
+    - perfsprint # fmt.Sprintf or fmt.Errorf where a plain concatenation, strconv or errors.New does
+    - usestdlibvars # a literal where net/http names a constant (methods, status codes)
+    - unconvert # a conversion to the type the value already has
+    - unparam # a parameter that always gets the same value, or a result never used
+    - errname # error types named XxxError, sentinel errors named ErrXxx
+    # tests
+    - tparallel # t.Parallel() in only some of a test's subtests, or only in the parent
+    - thelper # a helper taking *testing.T that does not call t.Helper() first, takes t later than first, or names it not t
+    # docs (revive's exported and package-comments rules check the doc comments)
+    - godot # a doc comment that does not end in a period; its default scope skips inline comments, which are notes
+    - misspell # a commonly misspelled English word in a comment or string
+    # architecture
+    - depguard # an import that breaks a layer: internal/ and libs/ never import app/ or internal/ (see settings)
 
   # table-driven tests are naturally branchy: skip complexity linters on test files
   exclusions:
@@ -16,11 +45,15 @@ linters:
           - gocyclo
           - gocognit
           - nestif
+      # the test bodies passed to forEachDB are tests, not helpers: t.Helper() in them would move every failure line
+      # to forEachDB. thelper's settings cannot spare them alone (test.begin off stops flagging real helpers too).
+      - path: '(.+)_test\.go'
+        source: '^\s*forEachDB\(t, func\(t \*testing\.T, db \*gorm\.DB\) \{$'
+        linters:
+          - thelper
 
   settings:
     nolintlint:
-      # Exclude following linters from requiring an explanation.
-      allow-no-explanation: []
       # Enable to require an explanation of nonzero length after each nolint directive.
       require-explanation: true
       # Enable to require nolint directives to mention the specific linter being suppressed.
@@ -31,10 +64,64 @@ linters:
       min-complexity: 15  # Default: 30 (but we recommend 10-20)
     nestif:
       min-complexity: 6   # Default: 5
+    gocritic:
+      # the default checks plus the diagnostic tag (likely bugs); performance gives unbenchmarked micro-optimisations
+      # and style is taste
+      enabled-tags:
+        - diagnostic
+    depguard:
+      # The layer rules of docs/agents/architecture.md: app/ → internal/ → libs/. depguard applies every rule whose
+      # files match, so these two rules guard every new module and lib. A deny pkg is a prefix: it covers every
+      # package below it. Each module is one package, so the internal rule also stops a module from importing another;
+      # a module that grows subpackages needs its own rule (see architecture.md → "Layering"). No rule for app/, where
+      # sharing is fine, or for libs/ importing libs/. Tests get no exemption.
+      rules:
+        internal:
+          list-mode: lax # allowed unless denied
+          files:
+            - "**/internal/**"
+          deny:
+            - pkg: github.com/go-bumbu/reference-app/app # TODO replace the module path
+              desc: "layers: a module never imports app/; declare an interface, app/ passes the implementation in"
+            - pkg: github.com/go-bumbu/reference-app/internal # TODO replace the module path
+              desc: "layers: a module never imports another; declare an interface, app/ passes the implementation in"
+        libs:
+          list-mode: lax # allowed unless denied
+          files:
+            - "**/libs/**"
+          deny:
+            - pkg: github.com/go-bumbu/reference-app/app # TODO replace the module path
+              desc: "layers: a lib never imports app/; inject app-specific values through its Cfg or an interface"
+            - pkg: github.com/go-bumbu/reference-app/internal # TODO replace the module path
+              desc: "layers: a lib never imports internal/; inject app-specific values through its Cfg or an interface"
 
+# `golangci-lint run` (make lint) reports unformatted files as issues; `golangci-lint fmt` (make fmt) rewrites them.
+formatters:
+  enable:
+    - gofumpt # a stricter gofmt
+    - gci # import grouping and order; goimports would add nothing as a check: the compiler rejects unused or missing imports
+  settings:
+    gci:
+      # std lib, then third party, then this module's own packages; localmodule reads the module path from go.mod, so a
+      # copied project needs no rename here
+      sections:
+        - standard
+        - default
+        - localmodule
+
+issues:
+  # 0 = no limit: list every issue. The defaults (3 same-text issues, 50 per linter) hide the rest, and every
+  # formatter issue has the same text, so a run could show 3 gci files and none of the gofumpt ones.
+  max-same-issues: 0
+  max-issues-per-linter: 0
+  # false: list every issue of a line. The default (true) keeps one per line, so a blank import of a sibling module
+  # showed revive's blank-imports issue and hid depguard's.
+  uniq-by-line: false
 
 output:
   sort-order:
     - file
+    # not dead: revive's issues carry severity "warning" and every other linter's none, so at the same line and column
+    # revive's issue comes after the others; without it the linter name decides and revive comes first
     - severity
     - linter

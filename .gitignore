@@ -17,11 +17,16 @@
 # build output
 dist/
 
+# pinned tool binaries of `make tools`; ignored because make tag and goreleaser refuse a dirty tree
+/bin/
+
 # SPA: built by `make package-ui`, embedded by app/spa
 app/spa/files/ui/*
 !app/spa/files/ui/.gitkeep
 webui/node_modules/
 webui/dist/
+# npm or vitest run from the repository root
+/node_modules/
 
 # project databases
 **/__tests__
@@ -35,8 +40,8 @@ zarf/appData/job-logs
 data/
 !zarf/appData/session/.gitkeep
 
-# todo CLI write lock
-/.todo.json.lock
-
 # cover profile of `make test`, read by `make coverage`
 coverage.out
+# coverage report of `make cover-report`
+cover.out
+cover.html

@@ -197,6 +197,16 @@ describe('Settings → Jobs', () => {
         expect(api.listJobs).toHaveBeenCalledTimes(2)
     })
 
+    it('explains the cron fields, the optional year included', async () => {
+        const w = await mountWithApp(WithToast)
+        await w.find('[data-test="schedule-scan-notes"]').trigger('click')
+        await flushPromises()
+
+        const help = document.body.querySelector('#schedule-cron-help')?.textContent
+        expect(help).toContain('6 with seconds first')
+        expect(help).toContain('optional 7th field, the year (1970-2261)')
+    })
+
     it('shows the server’s message for a refused cron expression', async () => {
         vi.mocked(api.createJobSchedule).mockRejectedValue(
             problem(422, {

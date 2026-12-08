@@ -115,6 +115,37 @@ func TestGetAppCfgFileAndEnv(t *testing.T) {
 	}
 }
 
+// TestGetAppCfgBindIPKeys pins the BindIp key of both servers: the Go fields are
+// BindIP, and their config tag keeps the YAML key BindIp. The env var name is upper
+// case with or without the tag, so the env subtest pins the names.
+func TestGetAppCfgBindIPKeys(t *testing.T) {
+	t.Run("from the config file", func(t *testing.T) {
+		file := filepath.Join(t.TempDir(), "config.yaml")
+		content := "Server:\n  BindIp: 10.0.0.1\nObservability:\n  BindIp: 10.0.0.2\n"
+		if err := os.WriteFile(file, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := getAppCfg(file, true)
+		if err != nil {
+			t.Fatalf("getAppCfg: %v", err)
+		}
+		if cfg.Server.Addr() != "10.0.0.1:8080" || cfg.Obs.Addr() != "10.0.0.2:9090" {
+			t.Errorf("addresses: got %q and %q, want 10.0.0.1:8080 and 10.0.0.2:9090", cfg.Server.Addr(), cfg.Obs.Addr())
+		}
+	})
+	t.Run("from the env vars", func(t *testing.T) {
+		t.Setenv(EnvVarPrefix+"_SERVER_BINDIP", "10.0.0.3")
+		t.Setenv(EnvVarPrefix+"_OBSERVABILITY_BINDIP", "10.0.0.4")
+		cfg, err := getAppCfg("", false)
+		if err != nil {
+			t.Fatalf("getAppCfg: %v", err)
+		}
+		if cfg.Server.Addr() != "10.0.0.3:8080" || cfg.Obs.Addr() != "10.0.0.4:9090" {
+			t.Errorf("addresses: got %q and %q, want 10.0.0.3:8080 and 10.0.0.4:9090", cfg.Server.Addr(), cfg.Obs.Addr())
+		}
+	})
+}
+
 // TestGetAppCfgJobs covers the Jobs section: defaults with an absolute log
 // directory, and limits below 1 failing the load.
 func TestGetAppCfgJobs(t *testing.T) {

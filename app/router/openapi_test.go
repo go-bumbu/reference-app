@@ -20,11 +20,12 @@ import (
 	"github.com/getkin/kin-openapi/openapi3"
 	"github.com/go-bumbu/db/gormdb/gormdbtest"
 	"github.com/go-bumbu/db/gormdb/sqlite"
+	"github.com/gorilla/mux"
+
 	"github.com/go-bumbu/reference-app/internal/jobs"
 	"github.com/go-bumbu/reference-app/internal/notes"
 	"github.com/go-bumbu/reference-app/internal/tenants"
 	"github.com/go-bumbu/reference-app/libs/keyscope"
-	"github.com/gorilla/mux"
 )
 
 // These tests keep docs/openapi/api-v0.yaml and the router honest with each other:
@@ -318,6 +319,11 @@ func TestOpenAPIResponseContract(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			// disabled, so storable, though its years have passed
+			pastSched, err := deps.jobs.CreateSchedule(ctx, adminJobs, jobs.ScanNotes, jobs.ScheduleInput{Cron: "0 0 3 * * * 2020"})
+			if err != nil {
+				t.Fatal(err)
+			}
 			const scheds = "/jobs/scan-notes/schedules/"
 			r := newTestRouter(t, deps, production, AuthCfg{Method: AuthNone})
 			const tooBig = "9223372036854775808" // 1<<63: past every database's integer
@@ -330,202 +336,411 @@ func TestOpenAPIResponseContract(t *testing.T) {
 				{name: "info", method: http.MethodGet, path: "/info", specPath: "/info", wantStatus: http.StatusOK},
 				{name: "me", method: http.MethodGet, path: "/me", specPath: "/me", wantStatus: http.StatusOK},
 				{name: "list notes", method: http.MethodGet, path: "/notes", specPath: "/notes", wantStatus: http.StatusOK},
-				{name: "create note", method: http.MethodPost, path: "/notes", specPath: "/notes",
-					body: `{"title":"new","body":"text"}`, wantStatus: http.StatusCreated},
-				{name: "create note without body field", method: http.MethodPost, path: "/notes", specPath: "/notes",
-					body: `{"title":"new"}`, wantStatus: http.StatusCreated},
-				{name: "create note malformed json", method: http.MethodPost, path: "/notes", specPath: "/notes",
-					body: `{"title":`, wantStatus: http.StatusBadRequest},
-				{name: "create note unknown field", method: http.MethodPost, path: "/notes", specPath: "/notes",
-					body: `{"title":"x","color":"red"}`, wantStatus: http.StatusBadRequest},
-				{name: "create note empty title", method: http.MethodPost, path: "/notes", specPath: "/notes",
-					body: `{"title":"  "}`, wantStatus: http.StatusUnprocessableEntity},
-				{name: "get note", method: http.MethodGet, path: "/notes/" + existing.ID, specPath: "/notes/{noteId}",
-					wantStatus: http.StatusOK},
-				{name: "get missing note", method: http.MethodGet, path: "/notes/missing", specPath: "/notes/{noteId}",
-					wantStatus: http.StatusNotFound},
-				{name: "get note of another tenant", method: http.MethodGet, path: "/notes/" + foreign.ID,
-					specPath: "/notes/{noteId}", wantStatus: http.StatusNotFound},
-				{name: "update note", method: http.MethodPut, path: "/notes/" + existing.ID, specPath: "/notes/{noteId}",
-					body: `{"title":"edited","body":"new text"}`, wantStatus: http.StatusOK},
-				{name: "update note malformed json", method: http.MethodPut, path: "/notes/" + existing.ID,
-					specPath: "/notes/{noteId}", body: `{"title":`, wantStatus: http.StatusBadRequest},
-				{name: "update note empty title", method: http.MethodPut, path: "/notes/" + existing.ID,
-					specPath: "/notes/{noteId}", body: `{"title":"  "}`, wantStatus: http.StatusUnprocessableEntity},
-				{name: "update missing note", method: http.MethodPut, path: "/notes/missing", specPath: "/notes/{noteId}",
-					body: `{"title":"x"}`, wantStatus: http.StatusNotFound},
-				{name: "update note of another tenant", method: http.MethodPut, path: "/notes/" + foreign.ID,
-					specPath: "/notes/{noteId}", body: `{"title":"x"}`, wantStatus: http.StatusNotFound},
-				{name: "delete note", method: http.MethodDelete, path: "/notes/" + doomed.ID, specPath: "/notes/{noteId}",
-					wantStatus: http.StatusNoContent},
-				{name: "delete missing note", method: http.MethodDelete, path: "/notes/missing",
-					specPath: "/notes/{noteId}", wantStatus: http.StatusNotFound},
-				{name: "delete note of another tenant", method: http.MethodDelete, path: "/notes/" + foreign.ID,
-					specPath: "/notes/{noteId}", wantStatus: http.StatusNotFound},
+				{
+					name: "create note", method: http.MethodPost, path: "/notes", specPath: "/notes",
+					body: `{"title":"new","body":"text"}`, wantStatus: http.StatusCreated,
+				},
+				{
+					name: "create note without body field", method: http.MethodPost, path: "/notes", specPath: "/notes",
+					body: `{"title":"new"}`, wantStatus: http.StatusCreated,
+				},
+				{
+					name: "create note malformed json", method: http.MethodPost, path: "/notes", specPath: "/notes",
+					body: `{"title":`, wantStatus: http.StatusBadRequest,
+				},
+				{
+					name: "create note unknown field", method: http.MethodPost, path: "/notes", specPath: "/notes",
+					body: `{"title":"x","color":"red"}`, wantStatus: http.StatusBadRequest,
+				},
+				{
+					name: "create note empty title", method: http.MethodPost, path: "/notes", specPath: "/notes",
+					body: `{"title":"  "}`, wantStatus: http.StatusUnprocessableEntity,
+				},
+				{
+					name: "get note", method: http.MethodGet, path: "/notes/" + existing.ID, specPath: "/notes/{noteId}",
+					wantStatus: http.StatusOK,
+				},
+				{
+					name: "get missing note", method: http.MethodGet, path: "/notes/missing", specPath: "/notes/{noteId}",
+					wantStatus: http.StatusNotFound,
+				},
+				{
+					name: "get note of another tenant", method: http.MethodGet, path: "/notes/" + foreign.ID,
+					specPath: "/notes/{noteId}", wantStatus: http.StatusNotFound,
+				},
+				{
+					name: "update note", method: http.MethodPut, path: "/notes/" + existing.ID, specPath: "/notes/{noteId}",
+					body: `{"title":"edited","body":"new text"}`, wantStatus: http.StatusOK,
+				},
+				{
+					name: "update note malformed json", method: http.MethodPut, path: "/notes/" + existing.ID,
+					specPath: "/notes/{noteId}", body: `{"title":`, wantStatus: http.StatusBadRequest,
+				},
+				{
+					name: "update note empty title", method: http.MethodPut, path: "/notes/" + existing.ID,
+					specPath: "/notes/{noteId}", body: `{"title":"  "}`, wantStatus: http.StatusUnprocessableEntity,
+				},
+				{
+					name: "update missing note", method: http.MethodPut, path: "/notes/missing", specPath: "/notes/{noteId}",
+					body: `{"title":"x"}`, wantStatus: http.StatusNotFound,
+				},
+				{
+					name: "update note of another tenant", method: http.MethodPut, path: "/notes/" + foreign.ID,
+					specPath: "/notes/{noteId}", body: `{"title":"x"}`, wantStatus: http.StatusNotFound,
+				},
+				{
+					name: "delete note", method: http.MethodDelete, path: "/notes/" + doomed.ID, specPath: "/notes/{noteId}",
+					wantStatus: http.StatusNoContent,
+				},
+				{
+					name: "delete missing note", method: http.MethodDelete, path: "/notes/missing",
+					specPath: "/notes/{noteId}", wantStatus: http.StatusNotFound,
+				},
+				{
+					name: "delete note of another tenant", method: http.MethodDelete, path: "/notes/" + foreign.ID,
+					specPath: "/notes/{noteId}", wantStatus: http.StatusNotFound,
+				},
 
 				// the notes of a tag
-				{name: "list notes of a tag", method: http.MethodGet, path: "/notes?tagId=" + strconv.FormatUint(uint64(work.ID), 10),
-					specPath: "/notes", wantStatus: http.StatusOK},
-				{name: "list notes of a missing tag", method: http.MethodGet, path: "/notes?tagId=99999", specPath: "/notes",
-					wantStatus: http.StatusOK},
-				{name: "list notes of a malformed tag", method: http.MethodGet, path: "/notes?tagId=abc", specPath: "/notes",
-					wantStatus: http.StatusBadRequest},
-				{name: "list notes of tag 0", method: http.MethodGet, path: "/notes?tagId=0", specPath: "/notes",
-					wantStatus: http.StatusBadRequest},
-				{name: "list notes of two tags", method: http.MethodGet, path: "/notes?tagId=1&tagId=2", specPath: "/notes",
-					wantStatus: http.StatusBadRequest},
-				{name: "list notes of a tag id past int64", method: http.MethodGet, path: "/notes?tagId=" + tooBig,
-					specPath: "/notes", wantStatus: http.StatusBadRequest},
-				{name: "tag a note", method: http.MethodPut, path: noteTagPath(existing.ID, work.ID),
-					specPath: "/notes/{noteId}/tags/{tagId}", wantStatus: http.StatusOK},
-				{name: "tag a note again", method: http.MethodPut, path: noteTagPath(existing.ID, work.ID),
-					specPath: "/notes/{noteId}/tags/{tagId}", wantStatus: http.StatusOK},
-				{name: "tag a missing note", method: http.MethodPut, path: noteTagPath("missing", work.ID),
-					specPath: "/notes/{noteId}/tags/{tagId}", wantStatus: http.StatusNotFound},
-				{name: "tag a note with a missing tag", method: http.MethodPut, path: noteTagPath(existing.ID, 99999),
-					specPath: "/notes/{noteId}/tags/{tagId}", wantStatus: http.StatusNotFound},
-				{name: "tag a note with a malformed tag", method: http.MethodPut, path: "/notes/" + existing.ID + "/tags/abc",
-					specPath: "/notes/{noteId}/tags/{tagId}", wantStatus: http.StatusNotFound},
-				{name: "tag a note with another tenant's tag", method: http.MethodPut,
+				{
+					name: "list notes of a tag", method: http.MethodGet, path: "/notes?tagId=" + strconv.FormatUint(uint64(work.ID), 10),
+					specPath: "/notes", wantStatus: http.StatusOK,
+				},
+				{
+					name: "list notes of a missing tag", method: http.MethodGet, path: "/notes?tagId=99999", specPath: "/notes",
+					wantStatus: http.StatusOK,
+				},
+				{
+					name: "list notes of a malformed tag", method: http.MethodGet, path: "/notes?tagId=abc", specPath: "/notes",
+					wantStatus: http.StatusBadRequest,
+				},
+				{
+					name: "list notes of tag 0", method: http.MethodGet, path: "/notes?tagId=0", specPath: "/notes",
+					wantStatus: http.StatusBadRequest,
+				},
+				{
+					name: "list notes of two tags", method: http.MethodGet, path: "/notes?tagId=1&tagId=2", specPath: "/notes",
+					wantStatus: http.StatusBadRequest,
+				},
+				{
+					name: "list notes of a tag id past int64", method: http.MethodGet, path: "/notes?tagId=" + tooBig,
+					specPath: "/notes", wantStatus: http.StatusBadRequest,
+				},
+				{
+					name: "tag a note", method: http.MethodPut, path: noteTagPath(existing.ID, work.ID),
+					specPath: "/notes/{noteId}/tags/{tagId}", wantStatus: http.StatusOK,
+				},
+				{
+					name: "tag a note again", method: http.MethodPut, path: noteTagPath(existing.ID, work.ID),
+					specPath: "/notes/{noteId}/tags/{tagId}", wantStatus: http.StatusOK,
+				},
+				{
+					name: "tag a missing note", method: http.MethodPut, path: noteTagPath("missing", work.ID),
+					specPath: "/notes/{noteId}/tags/{tagId}", wantStatus: http.StatusNotFound,
+				},
+				{
+					name: "tag a note with a missing tag", method: http.MethodPut, path: noteTagPath(existing.ID, 99999),
+					specPath: "/notes/{noteId}/tags/{tagId}", wantStatus: http.StatusNotFound,
+				},
+				{
+					name: "tag a note with a malformed tag", method: http.MethodPut, path: "/notes/" + existing.ID + "/tags/abc",
+					specPath: "/notes/{noteId}/tags/{tagId}", wantStatus: http.StatusNotFound,
+				},
+				{
+					name: "tag a note with another tenant's tag", method: http.MethodPut,
 					path: noteTagPath(existing.ID, foreignTag.ID), specPath: "/notes/{noteId}/tags/{tagId}",
-					wantStatus: http.StatusNotFound},
-				{name: "untag a note", method: http.MethodDelete, path: noteTagPath(existing.ID, work.ID),
-					specPath: "/notes/{noteId}/tags/{tagId}", wantStatus: http.StatusOK},
-				{name: "untag a missing note", method: http.MethodDelete, path: noteTagPath("missing", work.ID),
-					specPath: "/notes/{noteId}/tags/{tagId}", wantStatus: http.StatusNotFound},
-				{name: "untag a missing tag", method: http.MethodDelete, path: noteTagPath(existing.ID, 99999),
-					specPath: "/notes/{noteId}/tags/{tagId}", wantStatus: http.StatusNotFound},
-				{name: "untag a tag id past int64", method: http.MethodDelete, path: "/notes/" + existing.ID + "/tags/" + tooBig,
-					specPath: "/notes/{noteId}/tags/{tagId}", wantStatus: http.StatusNotFound},
+					wantStatus: http.StatusNotFound,
+				},
+				{
+					name: "untag a note", method: http.MethodDelete, path: noteTagPath(existing.ID, work.ID),
+					specPath: "/notes/{noteId}/tags/{tagId}", wantStatus: http.StatusOK,
+				},
+				{
+					name: "untag a missing note", method: http.MethodDelete, path: noteTagPath("missing", work.ID),
+					specPath: "/notes/{noteId}/tags/{tagId}", wantStatus: http.StatusNotFound,
+				},
+				{
+					name: "untag a missing tag", method: http.MethodDelete, path: noteTagPath(existing.ID, 99999),
+					specPath: "/notes/{noteId}/tags/{tagId}", wantStatus: http.StatusNotFound,
+				},
+				{
+					name: "untag a tag id past int64", method: http.MethodDelete, path: "/notes/" + existing.ID + "/tags/" + tooBig,
+					specPath: "/notes/{noteId}/tags/{tagId}", wantStatus: http.StatusNotFound,
+				},
 
 				// the tag tree
 				{name: "list tags", method: http.MethodGet, path: "/tags", specPath: "/tags", wantStatus: http.StatusOK},
-				{name: "create tag", method: http.MethodPost, path: "/tags", specPath: "/tags",
-					body: `{"name":"home"}`, wantStatus: http.StatusCreated},
-				{name: "create child tag after a sibling", method: http.MethodPost, path: "/tags", specPath: "/tags",
+				{
+					name: "create tag", method: http.MethodPost, path: "/tags", specPath: "/tags",
+					body: `{"name":"home"}`, wantStatus: http.StatusCreated,
+				},
+				{
+					name: "create child tag after a sibling", method: http.MethodPost, path: "/tags", specPath: "/tags",
 					body:       fmt.Sprintf(`{"name":"q1","parentId":%d,"afterId":%d}`, work.ID, reports.ID),
-					wantStatus: http.StatusCreated},
-				{name: "create tag malformed json", method: http.MethodPost, path: "/tags", specPath: "/tags",
-					body: `{"name":`, wantStatus: http.StatusBadRequest},
-				{name: "create tag negative parent", method: http.MethodPost, path: "/tags", specPath: "/tags",
-					body: `{"name":"x","parentId":-1}`, wantStatus: http.StatusBadRequest},
-				{name: "create tag empty name", method: http.MethodPost, path: "/tags", specPath: "/tags",
-					body: `{"name":" "}`, wantStatus: http.StatusUnprocessableEntity},
-				{name: "create tag without a name", method: http.MethodPost, path: "/tags", specPath: "/tags",
-					body: `{"parentId":0}`, wantStatus: http.StatusUnprocessableEntity},
-				{name: "create tag under a parent id past int64", method: http.MethodPost, path: "/tags", specPath: "/tags",
-					body: `{"name":"x","parentId":` + tooBig + `}`, wantStatus: http.StatusUnprocessableEntity},
-				{name: "create tag after a tag of another parent", method: http.MethodPost, path: "/tags", specPath: "/tags",
-					body: fmt.Sprintf(`{"name":"x","afterId":%d}`, reports.ID), wantStatus: http.StatusUnprocessableEntity},
-				{name: "create tag under a missing parent", method: http.MethodPost, path: "/tags", specPath: "/tags",
-					body: `{"name":"x","parentId":99999}`, wantStatus: http.StatusUnprocessableEntity},
-				{name: "create tag with a sibling's name", method: http.MethodPost, path: "/tags", specPath: "/tags",
-					body: `{"name":"work"}`, wantStatus: http.StatusConflict},
-				{name: "rename tag", method: http.MethodPatch, path: tagPath(reports.ID), specPath: "/tags/{tagId}",
-					body: `{"name":"papers"}`, wantStatus: http.StatusOK},
-				{name: "move tag to the root", method: http.MethodPatch, path: tagPath(reports.ID), specPath: "/tags/{tagId}",
-					body: `{"parentId":0,"afterId":0}`, wantStatus: http.StatusOK},
-				{name: "empty tag patch", method: http.MethodPatch, path: tagPath(reports.ID), specPath: "/tags/{tagId}",
-					body: `{}`, wantStatus: http.StatusOK},
-				{name: "move tag under itself", method: http.MethodPatch, path: tagPath(work.ID), specPath: "/tags/{tagId}",
-					body: fmt.Sprintf(`{"parentId":%d}`, work.ID), wantStatus: http.StatusUnprocessableEntity},
-				{name: "move tag after a tag of another parent", method: http.MethodPatch, path: tagPath(work.ID),
+					wantStatus: http.StatusCreated,
+				},
+				{
+					name: "create tag malformed json", method: http.MethodPost, path: "/tags", specPath: "/tags",
+					body: `{"name":`, wantStatus: http.StatusBadRequest,
+				},
+				{
+					name: "create tag negative parent", method: http.MethodPost, path: "/tags", specPath: "/tags",
+					body: `{"name":"x","parentId":-1}`, wantStatus: http.StatusBadRequest,
+				},
+				{
+					name: "create tag empty name", method: http.MethodPost, path: "/tags", specPath: "/tags",
+					body: `{"name":" "}`, wantStatus: http.StatusUnprocessableEntity,
+				},
+				{
+					name: "create tag without a name", method: http.MethodPost, path: "/tags", specPath: "/tags",
+					body: `{"parentId":0}`, wantStatus: http.StatusUnprocessableEntity,
+				},
+				{
+					name: "create tag under a parent id past int64", method: http.MethodPost, path: "/tags", specPath: "/tags",
+					body: `{"name":"x","parentId":` + tooBig + `}`, wantStatus: http.StatusUnprocessableEntity,
+				},
+				{
+					name: "create tag after a tag of another parent", method: http.MethodPost, path: "/tags", specPath: "/tags",
+					body: fmt.Sprintf(`{"name":"x","afterId":%d}`, reports.ID), wantStatus: http.StatusUnprocessableEntity,
+				},
+				{
+					name: "create tag under a missing parent", method: http.MethodPost, path: "/tags", specPath: "/tags",
+					body: `{"name":"x","parentId":99999}`, wantStatus: http.StatusUnprocessableEntity,
+				},
+				{
+					name: "create tag with a sibling's name", method: http.MethodPost, path: "/tags", specPath: "/tags",
+					body: `{"name":"work"}`, wantStatus: http.StatusConflict,
+				},
+				{
+					name: "rename tag", method: http.MethodPatch, path: tagPath(reports.ID), specPath: "/tags/{tagId}",
+					body: `{"name":"papers"}`, wantStatus: http.StatusOK,
+				},
+				{
+					name: "move tag to the root", method: http.MethodPatch, path: tagPath(reports.ID), specPath: "/tags/{tagId}",
+					body: `{"parentId":0,"afterId":0}`, wantStatus: http.StatusOK,
+				},
+				{
+					name: "empty tag patch", method: http.MethodPatch, path: tagPath(reports.ID), specPath: "/tags/{tagId}",
+					body: `{}`, wantStatus: http.StatusOK,
+				},
+				{
+					name: "move tag under itself", method: http.MethodPatch, path: tagPath(work.ID), specPath: "/tags/{tagId}",
+					body: fmt.Sprintf(`{"parentId":%d}`, work.ID), wantStatus: http.StatusUnprocessableEntity,
+				},
+				{
+					name: "move tag after a tag of another parent", method: http.MethodPatch, path: tagPath(work.ID),
 					specPath: "/tags/{tagId}", body: fmt.Sprintf(`{"afterId":%d}`, childTag(t, deps, admin, work.ID)),
-					wantStatus: http.StatusUnprocessableEntity},
-				{name: "update tag id past int64", method: http.MethodPatch, path: "/tags/" + tooBig, specPath: "/tags/{tagId}",
-					body: `{"name":"x"}`, wantStatus: http.StatusNotFound},
-				{name: "rename tag to a sibling's name", method: http.MethodPatch, path: tagPath(reports.ID),
-					specPath: "/tags/{tagId}", body: `{"name":"work"}`, wantStatus: http.StatusConflict},
-				{name: "update tag malformed json", method: http.MethodPatch, path: tagPath(work.ID), specPath: "/tags/{tagId}",
-					body: `{"name":`, wantStatus: http.StatusBadRequest},
-				{name: "update missing tag", method: http.MethodPatch, path: tagPath(99999), specPath: "/tags/{tagId}",
-					body: `{"name":"x"}`, wantStatus: http.StatusNotFound},
-				{name: "update malformed tag id", method: http.MethodPatch, path: "/tags/abc", specPath: "/tags/{tagId}",
-					body: `{"name":"x"}`, wantStatus: http.StatusNotFound},
-				{name: "update tag of another tenant", method: http.MethodPatch, path: tagPath(foreignTag.ID),
-					specPath: "/tags/{tagId}", body: `{"name":"x"}`, wantStatus: http.StatusNotFound},
-				{name: "delete tag", method: http.MethodDelete, path: tagPath(doomedTag.ID), specPath: "/tags/{tagId}",
-					wantStatus: http.StatusNoContent},
-				{name: "delete missing tag", method: http.MethodDelete, path: tagPath(doomedTag.ID), specPath: "/tags/{tagId}",
-					wantStatus: http.StatusNotFound},
-				{name: "delete malformed tag id", method: http.MethodDelete, path: "/tags/abc", specPath: "/tags/{tagId}",
-					wantStatus: http.StatusNotFound},
+					wantStatus: http.StatusUnprocessableEntity,
+				},
+				{
+					name: "update tag id past int64", method: http.MethodPatch, path: "/tags/" + tooBig, specPath: "/tags/{tagId}",
+					body: `{"name":"x"}`, wantStatus: http.StatusNotFound,
+				},
+				{
+					name: "rename tag to a sibling's name", method: http.MethodPatch, path: tagPath(reports.ID),
+					specPath: "/tags/{tagId}", body: `{"name":"work"}`, wantStatus: http.StatusConflict,
+				},
+				{
+					name: "update tag malformed json", method: http.MethodPatch, path: tagPath(work.ID), specPath: "/tags/{tagId}",
+					body: `{"name":`, wantStatus: http.StatusBadRequest,
+				},
+				{
+					name: "update missing tag", method: http.MethodPatch, path: tagPath(99999), specPath: "/tags/{tagId}",
+					body: `{"name":"x"}`, wantStatus: http.StatusNotFound,
+				},
+				{
+					name: "update malformed tag id", method: http.MethodPatch, path: "/tags/abc", specPath: "/tags/{tagId}",
+					body: `{"name":"x"}`, wantStatus: http.StatusNotFound,
+				},
+				{
+					name: "update tag of another tenant", method: http.MethodPatch, path: tagPath(foreignTag.ID),
+					specPath: "/tags/{tagId}", body: `{"name":"x"}`, wantStatus: http.StatusNotFound,
+				},
+				{
+					name: "delete tag", method: http.MethodDelete, path: tagPath(doomedTag.ID), specPath: "/tags/{tagId}",
+					wantStatus: http.StatusNoContent,
+				},
+				{
+					name: "delete missing tag", method: http.MethodDelete, path: tagPath(doomedTag.ID), specPath: "/tags/{tagId}",
+					wantStatus: http.StatusNotFound,
+				},
+				{
+					name: "delete malformed tag id", method: http.MethodDelete, path: "/tags/abc", specPath: "/tags/{tagId}",
+					wantStatus: http.StatusNotFound,
+				},
 
 				// jobs and their schedules
 				{name: "list jobs", method: http.MethodGet, path: "/jobs", specPath: "/jobs", wantStatus: http.StatusOK},
-				{name: "create schedule", method: http.MethodPost, path: "/jobs/scan-notes/schedules",
-					specPath: "/jobs/{jobName}/schedules", body: `{"cron":"0 4 * * *"}`, wantStatus: http.StatusCreated},
-				{name: "create disabled schedule", method: http.MethodPost, path: "/jobs/scan-notes/schedules",
+				{
+					name: "create schedule", method: http.MethodPost, path: "/jobs/scan-notes/schedules",
+					specPath: "/jobs/{jobName}/schedules", body: `{"cron":"0 4 * * *"}`, wantStatus: http.StatusCreated,
+				},
+				{
+					name: "create disabled schedule", method: http.MethodPost, path: "/jobs/scan-notes/schedules",
 					specPath: "/jobs/{jobName}/schedules", body: `{"cron":"0 0 5 * * *","enabled":false}`,
-					wantStatus: http.StatusCreated},
-				{name: "create schedule malformed json", method: http.MethodPost, path: "/jobs/scan-notes/schedules",
-					specPath: "/jobs/{jobName}/schedules", body: `{"cron":`, wantStatus: http.StatusBadRequest},
-				{name: "create schedule unknown field", method: http.MethodPost, path: "/jobs/scan-notes/schedules",
+					wantStatus: http.StatusCreated,
+				},
+				{
+					name: "create schedule malformed json", method: http.MethodPost, path: "/jobs/scan-notes/schedules",
+					specPath: "/jobs/{jobName}/schedules", body: `{"cron":`, wantStatus: http.StatusBadRequest,
+				},
+				{
+					name: "create schedule unknown field", method: http.MethodPost, path: "/jobs/scan-notes/schedules",
 					specPath: "/jobs/{jobName}/schedules", body: `{"cron":"0 4 * * *","tenant":"x"}`,
-					wantStatus: http.StatusBadRequest},
-				{name: "create schedule invalid cron", method: http.MethodPost, path: "/jobs/scan-notes/schedules",
-					specPath: "/jobs/{jobName}/schedules", body: `{"cron":"every day"}`, wantStatus: http.StatusUnprocessableEntity},
-				{name: "create schedule every second", method: http.MethodPost, path: "/jobs/scan-notes/schedules",
-					specPath: "/jobs/{jobName}/schedules", body: `{"cron":"* * * * * *"}`, wantStatus: http.StatusUnprocessableEntity},
-				{name: "create schedule of a missing job", method: http.MethodPost, path: "/jobs/nope/schedules",
-					specPath: "/jobs/{jobName}/schedules", body: `{"cron":"0 4 * * *"}`, wantStatus: http.StatusNotFound},
-				{name: "pause schedule", method: http.MethodPatch, path: scheds + sched.ID,
-					specPath: "/jobs/{jobName}/schedules/{scheduleId}", body: `{"enabled":false}`, wantStatus: http.StatusOK},
-				{name: "change schedule cron", method: http.MethodPatch, path: scheds + sched.ID,
+					wantStatus: http.StatusBadRequest,
+				},
+				{
+					name: "create schedule invalid cron", method: http.MethodPost, path: "/jobs/scan-notes/schedules",
+					specPath: "/jobs/{jobName}/schedules", body: `{"cron":"every day"}`, wantStatus: http.StatusUnprocessableEntity,
+				},
+				{
+					name: "create schedule every second", method: http.MethodPost, path: "/jobs/scan-notes/schedules",
+					specPath: "/jobs/{jobName}/schedules", body: `{"cron":"* * * * * *"}`, wantStatus: http.StatusUnprocessableEntity,
+				},
+				{
+					name: "create schedule with a year after 2261", method: http.MethodPost, path: "/jobs/scan-notes/schedules",
+					specPath: "/jobs/{jobName}/schedules", body: `{"cron":"0 0 3 * * * 2262"}`,
+					wantStatus: http.StatusUnprocessableEntity,
+				},
+				{
+					name: "create schedule on 30 February", method: http.MethodPost, path: "/jobs/scan-notes/schedules",
+					specPath: "/jobs/{jobName}/schedules", body: `{"cron":"0 0 3 30 2 ?"}`,
+					wantStatus: http.StatusUnprocessableEntity,
+				},
+				{
+					name: "create schedule with month 0 in a list", method: http.MethodPost, path: "/jobs/scan-notes/schedules",
+					specPath: "/jobs/{jobName}/schedules", body: `{"cron":"0 0 0 1 0,0 ?"}`,
+					wantStatus: http.StatusUnprocessableEntity,
+				},
+				{
+					name: "create schedule of a missing job", method: http.MethodPost, path: "/jobs/nope/schedules",
+					specPath: "/jobs/{jobName}/schedules", body: `{"cron":"0 4 * * *"}`, wantStatus: http.StatusNotFound,
+				},
+				{
+					name: "create enabled schedule whose years have passed", method: http.MethodPost, path: "/jobs/scan-notes/schedules",
+					specPath: "/jobs/{jobName}/schedules", body: `{"cron":"0 0 3 * * * 2020"}`,
+					wantStatus: http.StatusUnprocessableEntity,
+				},
+				{
+					name: "create disabled schedule whose years have passed", method: http.MethodPost,
+					path: "/jobs/scan-notes/schedules", specPath: "/jobs/{jobName}/schedules",
+					body: `{"cron":"0 0 3 * * * 2020","enabled":false}`, wantStatus: http.StatusCreated,
+				},
+				{
+					name: "enable schedule whose years have passed", method: http.MethodPatch, path: scheds + pastSched.ID,
+					specPath: "/jobs/{jobName}/schedules/{scheduleId}", body: `{"enabled":true}`,
+					wantStatus: http.StatusUnprocessableEntity,
+				},
+				{
+					name: "change enabled schedule to years that have passed", method: http.MethodPatch, path: scheds + sched.ID,
+					specPath: "/jobs/{jobName}/schedules/{scheduleId}", body: `{"cron":"0 0 3 * * * 2020"}`,
+					wantStatus: http.StatusUnprocessableEntity,
+				},
+				{
+					name: "pause schedule", method: http.MethodPatch, path: scheds + sched.ID,
+					specPath: "/jobs/{jobName}/schedules/{scheduleId}", body: `{"enabled":false}`, wantStatus: http.StatusOK,
+				},
+				{
+					name: "change schedule cron", method: http.MethodPatch, path: scheds + sched.ID,
 					specPath: "/jobs/{jobName}/schedules/{scheduleId}", body: `{"cron":"30 3 * * *","enabled":null}`,
-					wantStatus: http.StatusOK},
-				{name: "update schedule invalid cron", method: http.MethodPatch, path: scheds + sched.ID,
+					wantStatus: http.StatusOK,
+				},
+				{
+					name: "update schedule invalid cron", method: http.MethodPatch, path: scheds + sched.ID,
 					specPath: "/jobs/{jobName}/schedules/{scheduleId}", body: `{"cron":"*/5 * * * * *"}`,
-					wantStatus: http.StatusUnprocessableEntity},
-				{name: "update schedule malformed json", method: http.MethodPatch, path: scheds + sched.ID,
-					specPath: "/jobs/{jobName}/schedules/{scheduleId}", body: `{"cron":`, wantStatus: http.StatusBadRequest},
-				{name: "update schedule of another tenant", method: http.MethodPatch, path: scheds + foreignSched.ID,
-					specPath: "/jobs/{jobName}/schedules/{scheduleId}", body: `{"enabled":true}`, wantStatus: http.StatusNotFound},
-				{name: "update missing schedule", method: http.MethodPatch, path: scheds + "missing",
-					specPath: "/jobs/{jobName}/schedules/{scheduleId}", body: `{"enabled":true}`, wantStatus: http.StatusNotFound},
-				{name: "delete schedule of another tenant", method: http.MethodDelete, path: scheds + foreignSched.ID,
-					specPath: "/jobs/{jobName}/schedules/{scheduleId}", wantStatus: http.StatusNotFound},
-				{name: "delete schedule", method: http.MethodDelete, path: scheds + sched.ID,
-					specPath: "/jobs/{jobName}/schedules/{scheduleId}", wantStatus: http.StatusNoContent},
-				{name: "delete missing schedule", method: http.MethodDelete, path: scheds + sched.ID,
-					specPath: "/jobs/{jobName}/schedules/{scheduleId}", wantStatus: http.StatusNotFound},
+					wantStatus: http.StatusUnprocessableEntity,
+				},
+				{
+					name: "update schedule malformed json", method: http.MethodPatch, path: scheds + sched.ID,
+					specPath: "/jobs/{jobName}/schedules/{scheduleId}", body: `{"cron":`, wantStatus: http.StatusBadRequest,
+				},
+				{
+					name: "update schedule of another tenant", method: http.MethodPatch, path: scheds + foreignSched.ID,
+					specPath: "/jobs/{jobName}/schedules/{scheduleId}", body: `{"enabled":true}`, wantStatus: http.StatusNotFound,
+				},
+				{
+					name: "update missing schedule", method: http.MethodPatch, path: scheds + "missing",
+					specPath: "/jobs/{jobName}/schedules/{scheduleId}", body: `{"enabled":true}`, wantStatus: http.StatusNotFound,
+				},
+				{
+					name: "delete schedule of another tenant", method: http.MethodDelete, path: scheds + foreignSched.ID,
+					specPath: "/jobs/{jobName}/schedules/{scheduleId}", wantStatus: http.StatusNotFound,
+				},
+				{
+					name: "delete schedule", method: http.MethodDelete, path: scheds + sched.ID,
+					specPath: "/jobs/{jobName}/schedules/{scheduleId}", wantStatus: http.StatusNoContent,
+				},
+				{
+					name: "delete missing schedule", method: http.MethodDelete, path: scheds + sched.ID,
+					specPath: "/jobs/{jobName}/schedules/{scheduleId}", wantStatus: http.StatusNotFound,
+				},
 
 				// runs: the tenant's run is held running until it is canceled
-				{name: "run job while it runs", method: http.MethodPost, path: "/jobs/scan-notes/runs",
-					specPath: "/jobs/{jobName}/runs", wantStatus: http.StatusOK},
-				{name: "run missing job", method: http.MethodPost, path: "/jobs/nope/runs",
-					specPath: "/jobs/{jobName}/runs", wantStatus: http.StatusNotFound},
+				{
+					name: "run job while it runs", method: http.MethodPost, path: "/jobs/scan-notes/runs",
+					specPath: "/jobs/{jobName}/runs", wantStatus: http.StatusOK,
+				},
+				{
+					name: "run missing job", method: http.MethodPost, path: "/jobs/nope/runs",
+					specPath: "/jobs/{jobName}/runs", wantStatus: http.StatusNotFound,
+				},
 				{name: "list runs", method: http.MethodGet, path: "/job-runs", specPath: "/job-runs", wantStatus: http.StatusOK},
-				{name: "get run", method: http.MethodGet, path: "/job-runs/" + run.ID, specPath: "/job-runs/{runId}",
-					wantStatus: http.StatusOK},
-				{name: "get run of another tenant", method: http.MethodGet, path: "/job-runs/" + foreignRun.ID,
-					specPath: "/job-runs/{runId}", wantStatus: http.StatusNotFound},
-				{name: "get missing run", method: http.MethodGet, path: "/job-runs/missing", specPath: "/job-runs/{runId}",
-					wantStatus: http.StatusNotFound},
-				{name: "get run log", method: http.MethodGet, path: "/job-runs/" + run.ID + "/log",
-					specPath: "/job-runs/{runId}/log", wantStatus: http.StatusOK},
-				{name: "get run log tail", method: http.MethodGet, path: "/job-runs/" + run.ID + "/log?tail=1",
-					specPath: "/job-runs/{runId}/log", wantStatus: http.StatusOK},
-				{name: "get run log tail 0", method: http.MethodGet, path: "/job-runs/" + run.ID + "/log?tail=0",
-					specPath: "/job-runs/{runId}/log", wantStatus: http.StatusBadRequest},
-				{name: "get run log malformed tail", method: http.MethodGet, path: "/job-runs/" + run.ID + "/log?tail=x",
-					specPath: "/job-runs/{runId}/log", wantStatus: http.StatusBadRequest},
-				{name: "get run log of another tenant", method: http.MethodGet, path: "/job-runs/" + foreignRun.ID + "/log",
-					specPath: "/job-runs/{runId}/log", wantStatus: http.StatusNotFound},
-				{name: "cancel run of another tenant", method: http.MethodPost, path: "/job-runs/" + foreignRun.ID + "/cancel",
-					specPath: "/job-runs/{runId}/cancel", wantStatus: http.StatusNotFound},
-				{name: "cancel run", method: http.MethodPost, path: "/job-runs/" + run.ID + "/cancel",
-					specPath: "/job-runs/{runId}/cancel", wantStatus: http.StatusNoContent},
-				{name: "cancel ended run", method: http.MethodPost, path: "/job-runs/" + run.ID + "/cancel",
-					specPath: "/job-runs/{runId}/cancel", wantStatus: http.StatusNoContent},
-				{name: "get ended run", method: http.MethodGet, path: "/job-runs/" + run.ID, specPath: "/job-runs/{runId}",
-					wantStatus: http.StatusOK},
-				{name: "run job", method: http.MethodPost, path: "/jobs/scan-notes/runs",
-					specPath: "/jobs/{jobName}/runs", wantStatus: http.StatusAccepted},
+				{
+					name: "get run", method: http.MethodGet, path: "/job-runs/" + run.ID, specPath: "/job-runs/{runId}",
+					wantStatus: http.StatusOK,
+				},
+				{
+					name: "get run of another tenant", method: http.MethodGet, path: "/job-runs/" + foreignRun.ID,
+					specPath: "/job-runs/{runId}", wantStatus: http.StatusNotFound,
+				},
+				{
+					name: "get missing run", method: http.MethodGet, path: "/job-runs/missing", specPath: "/job-runs/{runId}",
+					wantStatus: http.StatusNotFound,
+				},
+				{
+					name: "get run log", method: http.MethodGet, path: "/job-runs/" + run.ID + "/log",
+					specPath: "/job-runs/{runId}/log", wantStatus: http.StatusOK,
+				},
+				{
+					name: "get run log tail", method: http.MethodGet, path: "/job-runs/" + run.ID + "/log?tail=1",
+					specPath: "/job-runs/{runId}/log", wantStatus: http.StatusOK,
+				},
+				{
+					name: "get run log tail 0", method: http.MethodGet, path: "/job-runs/" + run.ID + "/log?tail=0",
+					specPath: "/job-runs/{runId}/log", wantStatus: http.StatusBadRequest,
+				},
+				{
+					name: "get run log malformed tail", method: http.MethodGet, path: "/job-runs/" + run.ID + "/log?tail=x",
+					specPath: "/job-runs/{runId}/log", wantStatus: http.StatusBadRequest,
+				},
+				{
+					name: "get run log of another tenant", method: http.MethodGet, path: "/job-runs/" + foreignRun.ID + "/log",
+					specPath: "/job-runs/{runId}/log", wantStatus: http.StatusNotFound,
+				},
+				{
+					name: "cancel run of another tenant", method: http.MethodPost, path: "/job-runs/" + foreignRun.ID + "/cancel",
+					specPath: "/job-runs/{runId}/cancel", wantStatus: http.StatusNotFound,
+				},
+				{
+					name: "cancel run", method: http.MethodPost, path: "/job-runs/" + run.ID + "/cancel",
+					specPath: "/job-runs/{runId}/cancel", wantStatus: http.StatusNoContent,
+				},
+				{
+					name: "cancel ended run", method: http.MethodPost, path: "/job-runs/" + run.ID + "/cancel",
+					specPath: "/job-runs/{runId}/cancel", wantStatus: http.StatusNoContent,
+				},
+				{
+					name: "get ended run", method: http.MethodGet, path: "/job-runs/" + run.ID, specPath: "/job-runs/{runId}",
+					wantStatus: http.StatusOK,
+				},
+				{
+					name: "run job", method: http.MethodPost, path: "/jobs/scan-notes/runs",
+					specPath: "/jobs/{jobName}/runs", wantStatus: http.StatusAccepted,
+				},
 			}
 			for _, tc := range cases {
 				t.Run(tc.name, func(t *testing.T) {
-					rec := serve(r, tc.method, tc.path, tc.body)
+					rec := serve(t, r, tc.method, tc.path, tc.body)
 					if rec.Code != tc.wantStatus {
 						t.Fatalf("status: got %d, want %d; body: %s", rec.Code, tc.wantStatus, rec.Body.String())
 					}
@@ -551,7 +766,7 @@ func childTag(t *testing.T, d testDeps, a notes.Actor, parent uint) uint {
 // the created tag.
 func TestCreateTagLocation(t *testing.T) {
 	r := newTestRouter(t, newDeps(t), false, AuthCfg{Method: AuthNone})
-	rec := serve(r, http.MethodPost, "/tags", `{"name":"work"}`)
+	rec := serve(t, r, http.MethodPost, "/tags", `{"name":"work"}`)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("status: got %d, want 201; body: %s", rec.Code, rec.Body.String())
 	}
@@ -569,7 +784,7 @@ func TestCreateTagLocation(t *testing.T) {
 // TestRunJobLocation checks the Location the spec documents on 202 names the run.
 func TestRunJobLocation(t *testing.T) {
 	r := newTestRouter(t, newDeps(t), false, AuthCfg{Method: AuthNone})
-	rec := serve(r, http.MethodPost, "/jobs/scan-notes/runs", "")
+	rec := serve(t, r, http.MethodPost, "/jobs/scan-notes/runs", "")
 	if rec.Code != http.StatusAccepted {
 		t.Fatalf("status: got %d, want 202; body: %s", rec.Code, rec.Body.String())
 	}
@@ -583,7 +798,7 @@ func TestRunJobLocation(t *testing.T) {
 	if want := apiV0MountPrefix + "/job-runs/" + run.ID; loc != want {
 		t.Errorf("Location: got %q, want %q", loc, want)
 	}
-	if got := serve(r, http.MethodGet, strings.TrimPrefix(loc, apiV0MountPrefix), ""); got.Code != http.StatusOK {
+	if got := serve(t, r, http.MethodGet, strings.TrimPrefix(loc, apiV0MountPrefix), ""); got.Code != http.StatusOK {
 		t.Errorf("GET Location: got %d, want 200", got.Code)
 	}
 }
@@ -592,12 +807,14 @@ func TestRunJobLocation(t *testing.T) {
 // queue is always full.
 func TestOpenAPIQueueFullContract(t *testing.T) {
 	doc := loadSpec(t)
-	h, err := New(Cfg{Notes: failingNotes{}, Tags: failingNotes{}, Jobs: failingJobs{err: jobs.ErrQueueFull},
-		Tenants: fixedTenants{}})
+	h, err := New(Cfg{
+		Notes: failingNotes{}, Tags: failingNotes{}, Jobs: failingJobs{err: jobs.ErrQueueFull},
+		Tenants: fixedTenants{},
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	rec := serve(h, http.MethodPost, "/jobs/scan-notes/runs", "")
+	rec := serve(t, h, http.MethodPost, "/jobs/scan-notes/runs", "")
 	if rec.Code != http.StatusTooManyRequests {
 		t.Fatalf("status: got %d, want 429", rec.Code)
 	}
@@ -608,10 +825,14 @@ func TestOpenAPIQueueFullContract(t *testing.T) {
 var jobsCases = []contractCase{
 	{method: http.MethodGet, path: "/jobs", specPath: "/jobs"},
 	{method: http.MethodPost, path: "/jobs/scan-notes/runs", specPath: "/jobs/{jobName}/runs"},
-	{method: http.MethodPost, path: "/jobs/scan-notes/schedules", specPath: "/jobs/{jobName}/schedules",
-		body: `{"cron":"0 3 * * *"}`},
-	{method: http.MethodPatch, path: "/jobs/scan-notes/schedules/x", specPath: "/jobs/{jobName}/schedules/{scheduleId}",
-		body: `{"enabled":true}`},
+	{
+		method: http.MethodPost, path: "/jobs/scan-notes/schedules", specPath: "/jobs/{jobName}/schedules",
+		body: `{"cron":"0 3 * * *"}`,
+	},
+	{
+		method: http.MethodPatch, path: "/jobs/scan-notes/schedules/x", specPath: "/jobs/{jobName}/schedules/{scheduleId}",
+		body: `{"enabled":true}`,
+	},
 	{method: http.MethodDelete, path: "/jobs/scan-notes/schedules/x", specPath: "/jobs/{jobName}/schedules/{scheduleId}"},
 	{method: http.MethodGet, path: "/job-runs", specPath: "/job-runs"},
 	{method: http.MethodGet, path: "/job-runs/x", specPath: "/job-runs/{runId}"},
@@ -637,7 +858,7 @@ func TestOpenAPIInternalErrorContract(t *testing.T) {
 		{method: http.MethodDelete, path: "/tags/1", specPath: "/tags/{tagId}"},
 	}, jobsCases...) {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
-			rec := serve(h, tc.method, tc.path, tc.body)
+			rec := serve(t, h, tc.method, tc.path, tc.body)
 			if rec.Code != http.StatusInternalServerError {
 				t.Fatalf("status: got %d, want 500", rec.Code)
 			}
@@ -662,7 +883,7 @@ func TestUndocumentedRoutesAnswerProblemJSON(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
-			rec := serve(r, tc.method, tc.path, "")
+			rec := serve(t, r, tc.method, tc.path, "")
 			if rec.Code != tc.wantStatus {
 				t.Fatalf("status: got %d, want %d", rec.Code, tc.wantStatus)
 			}
@@ -673,8 +894,9 @@ func TestUndocumentedRoutesAnswerProblemJSON(t *testing.T) {
 	}
 }
 
-func serve(h http.Handler, method, path, body string) *httptest.ResponseRecorder {
-	req := httptest.NewRequest(method, apiV0MountPrefix+path, strings.NewReader(body))
+func serve(t *testing.T, h http.Handler, method, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
+	req := httptest.NewRequestWithContext(t.Context(), method, apiV0MountPrefix+path, strings.NewReader(body))
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -750,7 +972,7 @@ func TestOpenAPIUnauthorizedContract(t *testing.T) {
 	}
 	for _, tc := range append(cases, jobsCases...) {
 		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
-			rec := serve(r, tc.method, tc.path, tc.body)
+			rec := serve(t, r, tc.method, tc.path, tc.body)
 			if rec.Code != http.StatusUnauthorized {
 				t.Fatalf("status: got %d, want 401", rec.Code)
 			}

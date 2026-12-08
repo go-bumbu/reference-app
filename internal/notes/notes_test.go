@@ -7,6 +7,7 @@ import (
 	"os"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -31,12 +32,24 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
+// dbSeq numbers the databases the tests open. testdbs hands back the same
+// database for the same name, so a name of the test alone would give a test run
+// again (go test -count=N) the notes and tags of its earlier runs.
+var dbSeq atomic.Int64
+
+// freshDBName names a database no other call names: it starts with a number no
+// other call gets (a long name is cut at its end, so the number goes first).
+func freshDBName(t *testing.T) string {
+	t.Helper()
+	return fmt.Sprintf("db%d_%s", dbSeq.Add(1), t.Name())
+}
+
 // forEachDB runs fn once per test database, each with a fresh database of its own.
 func forEachDB(t *testing.T, fn func(t *testing.T, db *gorm.DB)) {
 	t.Helper()
 	for _, target := range testdbs.DBs() {
 		t.Run(target.DbType(), func(t *testing.T) {
-			fn(t, target.ConnDbName(t.Name()))
+			fn(t, target.ConnDbName(freshDBName(t)))
 		})
 	}
 }

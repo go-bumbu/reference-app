@@ -20,10 +20,21 @@ type Job struct {
 // JobSchedule runs a job for the caller's tenant whenever Cron fires.
 type JobSchedule struct {
 	ID string `json:"id"`
-	// Cron is the stored 6-field form (seconds first).
+	// Cron is the stored Quartz form (seconds first): 6 fields, or 7 with a
+	// year field (`*`, `?`, or a number, list, range or step of years from
+	// 1970 to 2261). A year that has passed never fires. The server refuses a
+	// cron whose dates have all passed on an enabled schedule, but an enabled
+	// schedule's last date can pass after it was saved: see NextRunAt.
 	Cron    string `json:"cron"`
 	Enabled bool   `json:"enabled"`
-	// NextRunAt is nil while the schedule is disabled.
+	// NextRunAt is nil while the schedule is disabled, and on an enabled
+	// schedule whose cron never fires again: one whose last date passed after
+	// it was saved, which the server drops after its last fire and skips when
+	// it starts. It stays enabled: a patch that leaves it enabled without
+	// setting the cron, even an empty one, is a 422 with the pointer /enabled,
+	// and one that sets a cron whose dates have also all passed is a 422 with
+	// the pointer /cron. A patch with enabled false, or with a cron that fires
+	// again, clears it.
 	NextRunAt *time.Time `json:"nextRunAt,omitempty"`
 	CreatedAt time.Time  `json:"createdAt"`
 	UpdatedAt time.Time  `json:"updatedAt"`
@@ -112,14 +123,14 @@ func (c *Client) JobRunLog(ctx context.Context, id string, tail int) (string, er
 	if tail > 0 {
 		path += "?tail=" + strconv.Itoa(tail)
 	}
-	resp, data, err := c.send(ctx, http.MethodGet, path, nil, "text/plain, application/problem+json")
+	resp, err := c.send(ctx, http.MethodGet, path, nil, "text/plain, application/problem+json")
 	if err != nil {
 		return "", err
 	}
-	if resp.StatusCode != http.StatusOK {
-		return "", newProblem(resp, data)
+	if resp.status != http.StatusOK {
+		return "", newProblemError(resp)
 	}
-	return string(data), nil
+	return string(resp.body), nil
 }
 
 // CreateJobSchedule adds a schedule of the job for the caller's tenant; a bad

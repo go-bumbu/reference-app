@@ -1,0 +1,41 @@
+# Known vulnerabilities: `make vuln` runs govulncheck (pinned in tools/go.mod)
+# on ./... . The Go vulnerability database changes over time, so the same
+# commit can pass today and fail tomorrow: this is no PR gate and not part of
+# `make verify`, but a daily run, so a new CVE in code the module reaches fails
+# a job. GitHub's default notification for a failed scheduled run reports it;
+# the workflow opens no issue, so it needs no write permission. `make tag`
+# runs `make vuln` too, before it changes any tag.
+name: vuln
+
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  vuln:
+    runs-on: ubuntu-latest
+    # Loading the packages and the database takes a minute or two; a hung run
+    # is cut short instead of holding a runner for the default 6 hours.
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The Go of the toolchain line of go.mod, the one ci.yml and release.yml
+      # build with: govulncheck also reports the vulnerabilities of its standard
+      # library. make vuln runs that line's Go itself, so it scans the same Go
+      # on any runner, once per platform the release ships. No module and build cache: this daily job is no
+      # gate, so its speed does not matter.
+      - name: Setup Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+
+      - name: Check for known vulnerabilities
+        run: make vuln

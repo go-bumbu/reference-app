@@ -1,0 +1,26 @@
+# gitleaks (https://github.com/gitleaks/gitleaks) config of `make secrets`, which scans the working tree (gitleaks dir),
+# and `make secrets-range`, which scans the commits of a pull request (gitleaks git).
+#
+# The default rules and allowlist of the pinned version, plus one allowlist: the gitignored paths that hold build
+# output, tool binaries, dependencies, coverage reports or local data, which a working tree scan would read but git
+# never gets. It mirrors .gitignore: add a path to both. Every other file is
+# scanned, tracked or not, so a new file is caught before it is committed. Test files get no allowlist: make a test key
+# at runtime, and mark a literal that cannot be avoided with a `gitleaks:allow` comment on its line.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "gitignored build output, tool binaries, dependencies, coverage reports and local data"
+paths = [
+  '''^bin/''',
+  '''^webui/node_modules/''',
+  '''^webui/dist/''',
+  '''^dist/''',
+  '''^app/spa/files/ui/''',
+  '''^zarf/appData/''',
+  '''^data/''',
+  '''^carbon\.db$''',
+  '''(?:^|/)testdbs_sqlite/''',
+  '''^coverage\.out$''',
+  '''^cover\.(out|html)$''',
+]

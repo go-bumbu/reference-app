@@ -10,9 +10,10 @@ import (
 	"strings"
 
 	"github.com/go-bumbu/http/problemjson"
+	"github.com/go-bumbu/userauth/auth/headerauth"
+
 	"github.com/go-bumbu/reference-app/app/reqctx"
 	"github.com/go-bumbu/reference-app/internal/tenants"
-	"github.com/go-bumbu/userauth/auth/headerauth"
 )
 
 // Auth methods. Authentication (who the caller is) is delegated: the app never
@@ -149,8 +150,7 @@ func (g *authGuard) protect(next http.Handler) http.Handler {
 		}
 		p, err := g.tenants.Provision(r.Context(), tenantSlug, subject)
 		if err != nil {
-			var verr *tenants.ValidationError
-			if errors.As(err, &verr) {
+			if verr, ok := errors.AsType[*tenants.ValidationError](err); ok {
 				// the authenticator vouched for an identity the app cannot hold
 				g.problems.Write(w, r, http.StatusUnauthorized, problemjson.SlugUnauthorized, verr.Error())
 				return

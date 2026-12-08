@@ -21,6 +21,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"sync"
 	"time"
 
@@ -131,6 +132,7 @@ type definition struct {
 type Service struct {
 	runner   *tempo.QueueRunner
 	sched    *schedule.Scheduler
+	loc      *time.Location // the time zone of every cron, the scheduler's
 	logs     *filelog.Store
 	progress *tempo.MemTaskProgressSink
 	defs     []definition
@@ -186,6 +188,7 @@ func New(db *gorm.DB, cfg Cfg) (*Service, error) {
 
 	s := &Service{
 		runner:   runner,
+		loc:      cfg.Location,
 		logs:     logs,
 		progress: progress,
 		notes:    cfg.Notes,
@@ -223,6 +226,9 @@ func applyDefaults(cfg *Cfg) {
 	}
 	if cfg.HistorySize < 1 {
 		cfg.HistorySize = DefaultHistorySize
+	}
+	if cfg.Location == nil {
+		cfg.Location = time.Local
 	}
 	if cfg.Logger == nil {
 		cfg.Logger = slog.New(slog.NewTextHandler(io.Discard, nil))
@@ -280,12 +286,7 @@ func (s *Service) ShutDown(ctx context.Context) error {
 	return errors.Join(errs...)
 }
 
-// definition returns the job of the catalogue with the given name.
-func (s *Service) definition(name string) (definition, bool) {
-	for _, d := range s.defs {
-		if d.name == name {
-			return d, true
-		}
-	}
-	return definition{}, false
+// hasDefinition reports whether the catalogue has a job with the given name.
+func (s *Service) hasDefinition(name string) bool {
+	return slices.ContainsFunc(s.defs, func(d definition) bool { return d.name == name })
 }

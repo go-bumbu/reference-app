@@ -10,12 +10,15 @@ how to build another app from this one.
 
 ## Prerequisites
 
-- Go 1.26 (from `go.mod`)
-- Node 22 and npm, for the web UI and the spec lint
-- [golangci-lint](https://github.com/golangci/golangci-lint) v2 (CI pins v2.13.2)
-- [go-licence-detector](https://github.com/elastic/go-licence-detector) (CI uses v0.10.0)
-- [goreleaser](https://goreleaser.com), for `make build`
+- Go 1.21 or newer. A Go from 1.21 up to the `toolchain` line of `go.mod`, the Go CI and the release build with,
+  switches by itself to that line (the go command downloads it; `GOTOOLCHAIN=auto`, the default). A newer Go is used
+  as-is; set `GOTOOLCHAIN` to the line (today `GOTOOLCHAIN=go1.26.11`) to reproduce CI. `make vuln` runs
+  the Go of the line itself, so the installed Go does not change its result
+- Node (the version in `webui/.nvmrc`, `nvm use` reads it) and npm, for the web UI and the spec lint
+- curl, tar, and sha256sum or shasum, for `make tools`
 - docker, only for `make test-alldbs`
+
+golangci-lint, goreleaser, shellcheck, typos, zizmor, actionlint, gitleaks, govulncheck, go-licence-detector, go-test-coverage and lefthook need no install: make fetches the pinned versions (see Tools).
 
 ## Common tasks
 
@@ -23,16 +26,77 @@ how to build another app from this one.
 make help           # list all targets
 make test           # fast Go tests
 make test-alldbs    # Go tests on every database, Postgres included (needs docker)
-make lint           # golangci-lint
+make lint           # golangci-lint (the pinned binary of bin/), formatting included
+make fmt            # format the Go code in place (gofumpt and gci), the fix for a formatting failure of make lint
+make lint-sh        # shellcheck on the committed shell scripts (the pinned binary of bin/)
+make lint-actions   # actionlint and zizmor on the GitHub workflows of .github/workflows
+make spell          # typos on docs and code (allowed words in _typos.toml)
+make secrets        # gitleaks on the working tree, untracked files included (config in .gitleaks.toml)
+make secrets-range BASE=main  # gitleaks on the commits BASE..HEAD, as CI does with BASE=HEAD^1 on the PR merge commit
+make vuln           # govulncheck per release platform, on go.mod's Go (not in verify; daily in CI, and in make tag)
+make tools          # download the pinned tools into bin/
 make spec-lint      # lint the OpenAPI spec with spectral
 make ui-test        # web UI type check and unit tests
-make verify         # the full check: tests, license check, lint, coverage gate, spec lint, UI tests
+make ui-build       # web UI production build into webui/dist (run make ui-prepare once first)
+make check          # the fast gates: tidy-check, lint (formatting included), tests with -race
+make verify         # the full check: tests, license check, lint, secret scan, coverage gate, spec lint, UI tests, UI build
 ```
 
+Run `make check` while you work: it runs `tidy-check`, `lint` and `make test`, the gates that catch most failures.
+`make hooks` installs a git pre-commit hook that runs it on every commit (see Git hooks below).
 Run `make verify` before opening a PR. It runs every check and fails at the end if any failed, so one run
-reports all of them. CI runs the `go` and `webui` workflows on every PR, and only on PRs. They run tests,
-coverage, lint, the license check, the spec lint and the UI tests, but not Postgres. See
+reports all of them. CI runs the same `make verify` on every PR, and only on PRs (the `ci` workflow: `make tools`,
+`make ui-prepare`, `make verify`, then `make secrets-range BASE=HEAD^1`, the commits of the PR's merge commit that the
+base branch does not have, so a secret added and removed again inside the branch fails too), so it runs exactly the local checks; it does not run Postgres. See
 [docs/agents/testing.md](docs/agents/testing.md).
+
+## Git hooks
+
+```sh
+make hooks          # install the hooks of lefthook.yml into .git/hooks, once per clone
+```
+
+The pre-commit hook runs `make check`, the same target you run by hand, and a failing check stops the commit
+(`git commit --no-verify` skips it). It checks the working tree, not only the staged content, and stashes nothing:
+unstaged changes are checked too, and stay where they are. lefthook is pinned in `tools/go.mod`; the hooks call it
+through `go tool -modfile=tools/go.mod lefthook`, so nothing needs installing. `lefthook run pre-commit` runs the hook
+without committing; with nothing staged, it skips the check.
+
+`make hooks` runs plain `lefthook install`, which refuses when git's `core.hooksPath` is set
+(`git config --get core.hooksPath` prints a directory, often from your global config): git then runs the hooks of
+that directory, not `.git/hooks`. `make hooks` never passes `--force` (it would write lefthook's hooks into that
+shared directory, for every repo) or `--reset-hooks-path` (it would unset your setting). Either have a hook of your
+`core.hooksPath` directory call `go tool -modfile=tools/go.mod lefthook run pre-commit` in this repo, or run
+`make check` yourself before you commit.
+
+## Tools
+
+Tool versions are pinned in one place, shared by local make and CI:
+
+- **Release binaries** (golangci-lint, goreleaser, shellcheck, typos, zizmor): `GOLANGCI_LINT_VERSION`,
+  `GORELEASER_VERSION`, `SHELLCHECK_VERSION`, `TYPOS_VERSION` and `ZIZMOR_VERSION` at the top of the `Makefile`.
+  `make tools` downloads them into the gitignored `bin/`, the version in the file name, and checks them against the
+  release's checksums; `make lint`, `make fmt`, `make build`, `make lint-sh`, `make lint-actions` and `make spell` fetch
+  them on first use. To bump one, change the variable; the next run downloads the new version. shellcheck, typos and
+  zizmor publish no checksums file, so their sha256 per platform is pinned in `SHELLCHECK_SHA256_<os>_<arch>`,
+  `TYPOS_SHA256_<os>_<arch>` and `ZIZMOR_SHA256_<os>_<arch>`: update those together with the version, from the
+  digests GitHub lists for the release assets.
+- **Go tools** (actionlint, gitleaks, govulncheck, go-licence-detector, go-test-coverage, lefthook): `tools/go.mod`, a separate module, run through `go tool -modfile=tools/go.mod`.
+  Bump with `go -C tools get -tool <module>@<version>` and `go -C tools mod tidy`. Never run
+  `go mod tidy -modfile=tools/go.mod` (or `go get -modfile=...`) from the root: it acts on the main module.
+  `make tidy-check` (part of `make verify`) fails when `go.mod` or `tools/go.mod` is not tidy.
+- **spectral**: `SPECTRAL_VERSION` in the `Makefile`, run through npx.
+- **Node**: `webui/.nvmrc`, which the workflows' setup-node reads through `node-version-file`.
+- **Go**: the `toolchain` line of `go.mod`, which the workflows' setup-go reads through `go-version-file` and
+  `make vuln` runs govulncheck with (that toolchain's `bin/` first on `PATH`, `GOROOT` set to its root), so CI, the
+  release and the scan use one Go. When `go.mod` has no `toolchain` line, both read its `go` line instead, and agree
+  only when it has a patch number: for `go 1.26.3` both use go1.26.3, but for `go 1.26` setup-go takes the newest
+  1.26.x cached on the runner, else downloads the newest 1.26.x, while `make vuln` scans the first release, go1.26.0,
+  so CI and the scan run different Go. Bump it with `go mod edit -toolchain=go1.x.y`, the one edit. The `go` line is
+  the floor consumers need, held by `make go-floor-check`.
+
+`make print-VAR` prints any of these, for example `make -s print-GORELEASER` prints the path of the pinned goreleaser.
+CI runs the same `make tools` and make targets, so it never carries a tool version of its own.
 
 ## Run locally
 
@@ -60,20 +124,23 @@ another identity. See [docs/agents/web-ui.md](docs/agents/web-ui.md).
 ## Build
 
 ```sh
-make build          # build the web UI, then the binary for the current OS/arch into dist/
+make build          # build the web UI, then a snapshot binary for the current OS/arch into dist/ (any commit, tagged or not)
 make clean          # remove dist/ and the local database of `make run`
 ```
 
-Try the whole release locally without publishing: `make package-ui && goreleaser release --snapshot --clean`.
+Try the whole release locally without publishing:
+`make tools package-ui && "$(make -s print-GORELEASER)" release --snapshot --clean`.
 
 ## Release
 
 Releases are built in CI by goreleaser, triggered by pushing a `v*.*.*` tag:
 
 ```sh
-make tag version="v1.2.3"   # on main with a clean tree; (re)creates and pushes the tag
+make tag version="v1.2.3"   # on main with a clean tree; runs make verify and make vuln, then (re)creates and pushes the tag
 ```
 
-`make tag` does **not** run `make verify`; `main` only receives merged PRs, which the `go` and `webui` workflows already gated.
+`make tag` checks the version format, that you are on `main` and that the tree is clean, then runs `make verify` and
+`make vuln` on the commit it tags, and tags only when every check passed. `main` only receives merged PRs, which the `ci` workflow
+(`make verify`) already gated; this runs the same gates once more on the commit that becomes the release.
 On the tag, `.github/workflows/release.yml` builds the zips, debs and container image with goreleaser. What each
 artifact contains, and the traps, are in [docs/agents/releasing.md](docs/agents/releasing.md).

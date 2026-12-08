@@ -97,8 +97,9 @@ unless the app has a reason to differ.
 ## For each new API operation
 
 Add the type to `types.ts`, the function to `api.ts`, a hook and key in `useApi.ts`, and a Vitest spec for the view.
-`make ui-test` (`vue-tsc --noEmit` + `vitest run`) is part of `make verify` and of the `webui` CI workflow. That
-workflow also runs `make package-ui`, so a broken production build fails before release.
+`make ui-test` (`vue-tsc --noEmit` + `vitest run`) and `make ui-build` (`npm run build` into `webui/dist`) are part
+of `make verify`, which CI runs on every PR, so a broken production build fails before release. `ui-build` leaves
+the embedded UI alone; `make package-ui`, which reinstalls `node_modules` and overwrites it, stays out of `verify`.
 
 ## Keeping the SPA origin-agnostic *(aether)*
 
@@ -111,4 +112,5 @@ host module (aether: `webui/src/lib/host/`), and pin that rule with a test that 
 ## Dropping the UI
 
 Remove `webui/` and `app/spa/`, the `UI` field and `attachUI` from the router, `package-ui` from `build` and
-`run-ui`, the `webui` workflow, `make package-ui` from `release.yml`, and the spa archive from `.goreleaser.yaml`.
+`run-ui`, `ui-test` and `ui-build` from `verify`, the `make ui-prepare` step of `ci.yml`, `make package-ui` from
+`release.yml`, and the spa archive from `.goreleaser.yaml`.

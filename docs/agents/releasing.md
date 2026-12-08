@@ -3,18 +3,40 @@
 Releases are built in CI by goreleaser when a `v*.*.*` tag is pushed. This doc covers the mechanics and the traps;
 the gates a change must pass first are in [testing.md](testing.md).
 
-    make tag version="v1.2.3"   # on main with a clean tree; (re)creates and pushes the tag
+    make tag version="v1.2.3"   # on main with a clean tree; runs make verify and make vuln, then (re)creates and pushes the tag
 
-- `make tag` refuses unless you are on `main`, the tree has no unstaged changes, and the version looks like
-  `v1.2.3` (optionally `-rc.1`). It **does not run `make verify`**: a release is cut from a `main` built from PRs that
-  already passed the `go` and `webui` workflows (those run on PRs only, not on `main` or tags). It deletes and re-pushes an existing tag of the same name — never re-tag a version
-  that has been published.
-- `check-git-clean` uses `git diff --quiet`: untracked files do not block a tag (debt, in `TODO.md`).
+- `make tag` runs its checks one after the other and stops at the first that fails: the version looks like `v1.2.3`
+  (optionally `-rc.1`), you are on `main` (`check-branch`), the tree is clean (`check-git-clean`:
+  `git status --porcelain` is empty, so untracked files block a tag too; it lists the dirty files), then
+  **`make verify`** runs in full. The `ci` workflow ran `make verify` on every PR that built this `main` (on PRs only,
+  not on `main` or tags); `make tag` runs it once more on the exact commit it tags, which needs the local setup of
+  `verify` (`make ui-prepare` once). It tags the commit HEAD was when `make tag` started, not a commit made while
+  verify ran. Then **`make vuln`** (govulncheck) runs on it: a known vulnerability in code the module reaches, in a
+  module or in the standard library of the Go of the `toolchain` line of `go.mod` (of its `go` line when `go.mod` has
+  no `toolchain` line), stops the tag. That is the Go `release.yml` builds with, unless it is a `go` line without a
+  patch number (see below), and `make vuln` runs that Go whatever Go you have installed, once per platform the
+  release ships (`VULN_PLATFORMS` in the `Makefile`: linux/amd64, linux/arm64, windows/amd64, darwin/amd64,
+  darwin/arm64), so the scan covers what the release ships. Keep `VULN_PLATFORMS` in sync with the builds of both
+  `.goreleaser*.yaml` files when you add or drop a platform. It is not in `verify`, whose result must not change
+  with the day's vulnerability database, and runs before any tag is deleted or created, so a new CVE never leaves
+  the old tag deleted. It needs the network, as the push does; there is no switch to skip it: upgrade to the fixed
+  version it names. The `fuzz` workflow runs on a schedule and on demand and is no release gate
+  ([testing.md](testing.md), Fuzzing); the daily `vuln` workflow runs `make vuln` between releases. `make tag`
+  deletes and re-pushes an existing tag of the same name — never re-tag a version that has been published. Deleting
+  a tag that does not exist is not an error, but `make tag` fails when the final push fails (network, auth, a
+  protected tag): the remote tag may already be deleted by then, so fix the cause and run it again.
 - Never tag or push on your own; releasing is the maintainer's call.
 
 ## What the tag publishes (`.github/workflows/release.yml`)
 
-Both jobs run `make package-ui` first, then goreleaser:
+Both jobs run `make tools` and `make package-ui` first, then the goreleaser pinned by `GORELEASER_VERSION` in the
+`Makefile` (`"$(make -s print-GORELEASER)" release --clean`), the same binary `make build` uses locally; the
+workflow holds no goreleaser version of its own. Go comes from the `toolchain` line of `go.mod` (setup-go's
+`go-version-file`), the Go `make vuln` scans. When `go.mod` has no `toolchain` line, both read its `go` line instead,
+and agree only when it has a patch number: for `go 1.26` setup-go takes the newest 1.26.x cached on the runner, else
+downloads the newest 1.26.x, while `make vuln` scans go1.26.0, so the release may ship a Go the scan did not cover.
+Raise the `toolchain` line (`go mod edit -toolchain=go1.x.y`) to ship a standard library fix. Node comes from
+`webui/.nvmrc`.
 
 | Job | Config | Publishes |
 |---|---|---|
@@ -28,6 +50,12 @@ Both jobs run `make package-ui` first, then goreleaser:
   in both goreleaser configs in step with the module path.
 - **The embedded UI is whatever `app/spa/files/ui` holds at build time**, so every release path keeps the
   `package-ui → goreleaser` order ([web-ui.md](web-ui.md)).
+- **Least privilege, no cache**: the workflow grants `permissions: {}` by default, and each job only the writes it
+  needs (linux: `contents` + `packages`; macos: `contents`). setup-go and setup-node cache nothing (`cache: false`,
+  `package-manager-cache: false`), so a release never restores a cache another run wrote (cache poisoning).
+  `make lint-actions` (zizmor) fails on a setup-go or setup-node cache here, and, while the workflow has more than
+  one job, on write permissions the jobs inherit from the workflow level. It does not check which writes each job
+  grants itself; reviewers check those.
 
 ## Debian package (`zarf/packaging/`)
 
@@ -49,5 +77,5 @@ The license text ships in every release archive, in the deb (`/usr/share/doc/ref
 
 ## Try it locally
 
-    make build                                               # current OS/arch into dist/, UI included
-    make package-ui && goreleaser release --snapshot --clean # the whole release, nothing published
+    make build      # current OS/arch into dist/, UI included, with the pinned goreleaser of bin/; always a snapshot version
+    make tools package-ui && "$(make -s print-GORELEASER)" release --snapshot --clean  # the whole release, nothing published

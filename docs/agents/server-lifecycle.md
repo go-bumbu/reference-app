@@ -46,7 +46,10 @@ See [architecture.md](architecture.md) for the tiers, [database.md](database.md)
 - Modules are built here and migrate their own tables in `New`; `newModules` hands one module to another through
   its interface (`notes.Service` is the jobs' `NoteSource`).
 - **Background workers start last** (`jobs.Start`: the runner's workers, then the scheduler), once nothing else can
-  fail before serving. A failing `Start` shuts the jobs down again and ends the command.
+  fail before serving. A failing `Start` shuts the jobs down again and ends the command. A stored schedule the
+  scheduler cannot register, such as an enabled one whose last date has passed since it was saved, does not fail
+  `Start`: tempo logs "skipping schedule" and goes on, and the schedule shows enabled with no next run until a client
+  disables it or gives it a cron that fires again ([api.md](api.md)).
 - The `Jobs` section (`Parallelism` 2, `QueueSize` 100, `HistorySize` 100, `LogDir` `data/job-logs`, made absolute
   by `normalizeJobsCfg`) configures `internal/jobs`. One log directory and one database per server process: tempo's
   queue, schedules and log sweep are not shared between processes.
@@ -54,12 +57,19 @@ See [architecture.md](architecture.md) for the tiers, [database.md](database.md)
 
 ## Servers and shutdown (`app/cmd/serve.go`)
 
-- `serveHTTP` binds the listener **before** serving, so a bind error is returned, not lost in a goroutine.
+- `serveHTTP` binds the listener **before** serving (`net.ListenConfig.Listen` with the serve context, as `noctx`
+  requires), so a bind error is returned, not lost in a goroutine.
+- A signal before the bind is a clean stop: `Listen` fails on the cancelled context (a hostname such as `localhost`
+  needs a lookup), and `serveHTTP` returns nil when `ctx.Err()` is set (`TestServeHTTPCancelledBeforeListen`). Any
+  `Listen` error on a cancelled context is a clean stop, a real bind error included: a stop was already requested,
+  and when a failing sibling server cancelled the context, the `errgroup` returns that server's error.
 - All servers run in one `errgroup` under a `SIGINT`/`SIGTERM` context: a signal or a failing server cancels it and
   every server shuts down (`TestServeWithGracefulShutdownStopsAllOnFailure`).
 - Each server gets 10 s (`serverShutdownTimeout`). `http.Server.Shutdown` only *waits* for in-flight handlers, it
   never cancels them; when the grace period ends, `Close` drops the remaining connections, which is what cancels a
   stuck handler's context (`TestServeHTTPForceClosesStuckHandler`).
+- Both budgets start from `context.Background()`, since the serve context is already cancelled at shutdown; the two
+  calls carry `//nolint:contextcheck` with that reason.
 - The shutdown hook gets 30 s (`appShutdownTimeout`) to stop background workers: `jobs.ShutDown` stops the scheduler
   (no new fires), then the runner, which cancels running runs and waits for them. The hook runs on every exit of
   the servers, a failed bind included. A new worker stops in the same hook.

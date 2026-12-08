@@ -7,8 +7,9 @@ import (
 	"strconv"
 
 	"github.com/go-bumbu/http/problemjson"
-	"github.com/go-bumbu/reference-app/internal/notes"
 	"github.com/gorilla/mux"
+
+	"github.com/go-bumbu/reference-app/internal/notes"
 )
 
 // TagsService is what the tags handler needs from the internal/notes module,
