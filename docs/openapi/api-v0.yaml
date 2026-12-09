@@ -1293,12 +1293,10 @@ components:
             as `2030`, `2027,2029`, `2027-2030` or `2027/2`, with years from 1970
             to 2261; a year outside them, such as `1969`, `2262` or the end of
             `2259-2262`, is a 422. A step with no end, such as `2027/2`, needs
-            only its start in that range: it runs on to 3940, as `*` does. The
-            server keeps times as 64-bit Unix nanoseconds, which end on
-            2262-04-11: 2261 is the last year that fits whole, and no cron fires
-            correctly after that, so the fire times of such a step, or of `*`,
-            after 2261 wrap around to wrong ones (`2027/300` fires in 2027, and
-            next in 1742). A year that
+            only its start in that range. The server keeps times as 64-bit Unix
+            nanoseconds, which end on 2262-04-11: 2261 is the last year that
+            fits whole, so no cron fires after 2261, `*` and such a step
+            included. A year that
             has passed never fires: a cron whose dates have all passed is a 422
             on an enabled schedule, and stored on a disabled one. An enabled
             schedule's last date can still pass after it was saved (see
