@@ -11,7 +11,6 @@ import (
 
 	"github.com/go-bumbu/tempo/schedule"
 	"github.com/google/uuid"
-	"github.com/reugn/go-quartz/quartz"
 )
 
 // MaxCronLen caps the length of a cron expression, as given and as stored (see
@@ -19,20 +18,11 @@ import (
 // longer.
 const MaxCronLen = 100
 
-// MaxCronYear is the last year the year field of a cron may name. The
-// scheduler keeps fire times as int64 Unix nanoseconds, which end on
-// 2262-04-11: a later fire time wraps around to a wrong one (2263 to 1678,
-// 3940 to 2186), though the quartz parser takes years up to 3940. 2261 is the
-// last year every fire time of which fits, so every year the field takes fires
-// correctly; 2262 would fire wrong after April 11. Past 2262-04-11 no cron
-// fires correctly, with a year field or without one.
-const MaxCronYear = 2261
-
 // neverFires is the ValidationError message of an enabled schedule whose cron
 // never fires again: every date it names has passed, as with a year field of
-// past years only. Create and Update refuse it before they reach the
-// scheduler (see expired), so the call changes nothing. A disabled schedule
-// registers no trigger, so it is stored.
+// past years only. The scheduler refuses to register it
+// (schedule.ErrCronExpired) and undoes the save, so the call changes nothing.
+// A disabled schedule registers no trigger, so it is stored.
 const neverFires = "never fires again, since every date it names has passed"
 
 // cronNeverFires is the message when the cron at fault is the input.
@@ -44,7 +34,7 @@ type Schedule struct {
 	Job string
 	// Cron is the stored Quartz form (seconds first): 6 fields, or 7 with a
 	// year field (`*`, `?`, or a number, list, range or step of years from
-	// 1970 to MaxCronYear, 2261). A year that has passed never fires. Create and Update
+	// 1970 to schedule.MaxCronYear, 2261). A year that has passed never fires. Create and Update
 	// refuse a cron whose dates have all passed on an enabled schedule, but an
 	// enabled schedule's last date can pass after it was saved: see NextRunAt.
 	Cron    string
@@ -127,12 +117,8 @@ func (s *Service) CreateSchedule(ctx context.Context, a Actor, job string, in Sc
 	if n >= MaxSchedulesPerJob {
 		return Schedule{}, ErrTooManySchedules
 	}
-	if in.Enabled && s.expired(cron) {
-		return Schedule{}, &ValidationError{Field: "cron", Msg: cronNeverFires}
-	}
 	info, err := s.sched.Create(ctx, schedule.Schedule{TaskName: job, Cron: cron, Params: params, Enabled: in.Enabled})
-	if errors.Is(err, quartz.ErrTriggerExpired) {
-		// its last date passed since expired: the scheduler undid the save
+	if errors.Is(err, schedule.ErrCronExpired) {
 		return Schedule{}, &ValidationError{Field: "cron", Msg: cronNeverFires}
 	}
 	if err != nil {
@@ -170,17 +156,12 @@ func (s *Service) UpdateSchedule(ctx context.Context, a Actor, job, id string, p
 	if p.Enabled != nil {
 		upd.Enabled = *p.Enabled
 	}
-	// Checked before the scheduler: on a failed update it restores the stored
-	// schedule, and logs an error when that one has expired too.
-	if upd.Enabled && s.expired(upd.Cron) {
-		return Schedule{}, neverFiresError(p)
-	}
 	out, err := s.sched.Update(ctx, upd)
 	if errors.Is(err, schedule.ErrScheduleNotFound) {
 		return Schedule{}, ErrScheduleNotFound
 	}
-	if errors.Is(err, quartz.ErrTriggerExpired) {
-		// its last date passed since expired: the scheduler undid the save
+	if errors.Is(err, schedule.ErrCronExpired) {
+		// the scheduler restored the stored schedule
 		return Schedule{}, neverFiresError(p)
 	}
 	if err != nil {
@@ -198,19 +179,6 @@ func neverFiresError(p SchedulePatch) error {
 		return &ValidationError{Field: "cron", Msg: cronNeverFires}
 	}
 	return &ValidationError{Field: "enabled", Msg: "must be false: the schedule's cron " + neverFires}
-}
-
-// expired reports whether cron, a valid Quartz form, never fires again in the
-// scheduler's time zone: every date it names has passed. The scheduler would
-// refuse to register it (quartz.ErrTriggerExpired). Any other error is left to
-// the scheduler, which builds the same trigger and reports it.
-func (s *Service) expired(cron string) bool {
-	trigger, err := quartz.NewCronTriggerWithLoc(schedule.NormalizeCron(cron), s.loc)
-	if err != nil {
-		return false
-	}
-	_, err = trigger.NextFireTime(time.Now().UnixNano())
-	return errors.Is(err, quartz.ErrTriggerExpired)
 }
 
 // DeleteSchedule deletes one of the actor's tenant's schedules of the job.
@@ -289,24 +257,14 @@ func (s *Service) ownedSchedule(ctx context.Context, a Actor, job, id string) (s
 }
 
 // validateCron checks a cron expression and returns its stored Quartz form: 6
-// fields, or 7 when it has the optional year field. The year field takes years
-// from 1970 to MaxCronYear: the quartz parser rejects one before 1970, such as
-// 1969, and fieldsInRange one after MaxCronYear; past years in that range are kept
-// (a year that has passed never fires). Besides being valid, it must fire at
-// most once a minute: the seconds field is one number. A tenant cannot keep
-// the shared workers busy every second.
-//
-// It must also name a date that exists (see datesExist): go-quartz does not
-// skip a day the month lacks, but fires on a day of the next month instead,
-// 30 February on 2 March. That still happens to a cron that also names real
-// dates, when its next fire is computed from a time that is not one of them,
-// as when the schedule is saved or the server starts: then `0 0 0 29 2 ?` can
-// fire on 1 March of a year that is not a leap year, and `0 0 0 31 4,5 ?` on
-// 1 May. Refusing those would refuse crons that also fire correctly.
-//
-// A number out of its field's range is refused in a list of any field too (see
-// fieldsInRange): the quartz parser takes month 0 in `0,1` and fires it in
-// December, minute 60 in `0,60` at minute 0 of the next hour.
+// fields, or 7 when it has the optional year field. schedule.ValidateCron
+// decides what a valid cron is: it refuses a number out of its field's range
+// (month 0 in `0,1` too), a year before 1970 or after schedule.MaxCronYear,
+// and a date that never exists, as 30 February; past years in range are kept
+// (a year that has passed never fires). On top of that, the app caps the
+// length (MaxCronLen) and lets a cron fire at most once a minute: the seconds
+// field is one number. A tenant cannot keep the shared workers busy every
+// second.
 func validateCron(expr string) (string, error) {
 	expr = strings.TrimSpace(expr)
 	switch {
@@ -334,13 +292,6 @@ func validateCron(expr string) (string, error) {
 	seconds := strings.Fields(cron)[0]
 	if strings.Trim(seconds, "0123456789") != "" {
 		return "", &ValidationError{Field: "cron", Msg: "may fire at most once a minute: the seconds field must be one number"}
-	}
-	fields := strings.Fields(cron)
-	if msg := fieldsInRange(fields); msg != "" {
-		return "", &ValidationError{Field: "cron", Msg: msg}
-	}
-	if msg := datesExist(fields); msg != "" {
-		return "", &ValidationError{Field: "cron", Msg: msg}
 	}
 	return cron, nil
 }

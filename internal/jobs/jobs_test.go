@@ -17,7 +17,6 @@ import (
 	"github.com/go-bumbu/tempo/schedule"
 	"github.com/go-bumbu/testdbs"
 	"github.com/google/uuid"
-	"github.com/reugn/go-quartz/quartz"
 	"gorm.io/gorm"
 )
 
@@ -719,10 +718,10 @@ func TestEnabledScheduleMustFireAgain(t *testing.T) {
 // after a restart past its last year, does not stop Start: the scheduler skips
 // it. It shows enabled with no next run, and a patch that leaves it enabled,
 // even an empty one, is a ValidationError that changes nothing: on cron when
-// the patch sets a cron that has also passed, else on enabled. Such a patch is
-// refused before the scheduler is touched, so the scheduler logs no error
-// trying to restore the expired schedule. Disabling it, or giving it a cron
-// that fires again, clears it.
+// the patch sets a cron that has also passed, else on enabled. The scheduler
+// restores the stored schedule, and logs no error for the expired one it
+// cannot register again. Disabling it, or giving it a cron that fires again,
+// clears it.
 func TestExpiredEnabledScheduleAtStart(t *testing.T) {
 	forEachDB(t, func(t *testing.T, db *gorm.DB) {
 		ctx := context.Background()
@@ -792,7 +791,7 @@ func TestExpiredEnabledScheduleAtStart(t *testing.T) {
 			t.Errorf("the failed patches must change nothing: got %+v", got)
 		}
 		if logged := errLog.String(); logged != "" {
-			t.Errorf("the failed patches must not reach the scheduler, which logged:\n%s", logged)
+			t.Errorf("the failed patches must log no error, but the scheduler logged:\n%s", logged)
 		}
 
 		off := false
@@ -833,136 +832,18 @@ func TestValidateCronNormalizes(t *testing.T) {
 	}
 }
 
-// The scheduler keeps fire times as int64 Unix nanoseconds, which end on
-// 2262-04-11: a later time wraps around to one in 1678 to 2262. So the year
-// field takes years up to 2261, the last one whose every fire time fits, and
-// refuses a later one anywhere in it, 2262 included, also at the end of a range
-// that starts earlier, since its later fires would wrap. A step with no end is
-// taken when its start is: go-quartz fills it up to 3940, as it does `*`, so
-// its fires after 2261 wrap as those of `*` do. A taken year fires when it
-// names, from its first fire to its last, 2261-12-31 at most, and never again
-// after that.
-func TestValidateCronYearRange(t *testing.T) {
-	t.Parallel()
-	for _, year := range []string{
-		"2262", "2263", "3940", "2262-2300", "2259-2262", "2030,2262", "2259-2262/2", "2262/2", "2262-2263/1",
-	} {
-		var verr *ValidationError
-		if _, err := validateCron("0 0 3 * * * " + year); !errors.As(err, &verr) || verr.Field != "cron" {
-			t.Errorf("year %q: got %v, want a ValidationError on cron", year, err)
-		}
-	}
-	from := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
-	lastDay := time.Date(2261, 12, 30, 3, 0, 0, 0, time.UTC)
-	for _, tc := range []struct {
-		year  string
-		first time.Time // the first fire after from
-		last  bool      // whether its last fire is on 2261-12-31: no fire follows it
-	}{
-		{year: "2261", first: time.Date(2261, 1, 1, 3, 0, 0, 0, time.UTC), last: true},
-		{year: "2027-2261", first: time.Date(2027, 1, 1, 3, 0, 0, 0, time.UTC), last: true},
-		{year: "2030,2261", first: time.Date(2030, 1, 1, 3, 0, 0, 0, time.UTC), last: true},
-		{year: "2259-2261/2", first: time.Date(2259, 1, 1, 3, 0, 0, 0, time.UTC), last: true},
-		{year: "2027/2", first: time.Date(2027, 1, 1, 3, 0, 0, 0, time.UTC)},
-		{year: "2027/300", first: time.Date(2027, 1, 1, 3, 0, 0, 0, time.UTC)},
-		{year: "2261/1", first: time.Date(2261, 1, 1, 3, 0, 0, 0, time.UTC)},
-		// a step from `*` starts at 1970: 2030 is the first year of it to come
-		{year: "*/5", first: time.Date(2030, 1, 1, 3, 0, 0, 0, time.UTC)},
-		{year: "*", first: time.Date(2026, 6, 16, 3, 0, 0, 0, time.UTC)},
-		{year: "?", first: time.Date(2026, 6, 16, 3, 0, 0, 0, time.UTC)},
-	} {
-		cron, err := validateCron("0 0 3 * * * " + tc.year)
-		if err != nil {
-			t.Errorf("year %q: got %v, want it valid", tc.year, err)
-			continue
-		}
-		if got, err := nextFire(cron, from); err != nil || !got.Equal(tc.first) {
-			t.Errorf("year %q: first fire after %v = %v, %v; want %v", tc.year, from, got, err, tc.first)
-		}
-		if !tc.last {
-			continue
-		}
-		last, err := nextFire(cron, lastDay)
-		if want := lastDay.AddDate(0, 0, 1); err != nil || !last.Equal(want) {
-			t.Errorf("year %q: fire after %v = %v, %v; want %v", tc.year, lastDay, last, err, want)
-		}
-		if got, err := nextFire(cron, last); !errors.Is(err, quartz.ErrTriggerExpired) {
-			t.Errorf("year %q: fire after %v = %v, %v; want none", tc.year, last, got, err)
-		}
-	}
-}
-
-// A day of the month and a month that never occur together, as 30 February or
-// 31 April, never fire: go-quartz would fire on a day of the next month
-// instead. 29 February occurs in leap years only, so a cron that names no
-// other date needs a year field that takes a leap year. One that names a real
-// date fires on it.
-func TestValidateCronDatesExist(t *testing.T) {
+// validateCron refuses with a ValidationError on cron what
+// schedule.ValidateCron refuses: a year outside 1970 to schedule.MaxCronYear,
+// a date that never exists, a number out of its field's range in a list, and a
+// 5-field day-of-week range that wraps from 7. tempo's own tests cover every
+// form; these check that its refusal reaches the API as a 422.
+func TestValidateCronRefusesWhatTempoRefuses(t *testing.T) {
 	t.Parallel()
 	for _, cron := range []string{
-		"0 0 0 30 2 ?", "0 0 0 31 2 ?", "0 0 0 30,31 FEB ?", "0 0 0 30-31 2 ?", "0 0 0 31 4 ?",
-		"0 0 0 31 APR,JUN,SEP,NOV ?", "0 0 0 31 4-6/2 ?", "0 0 0 30/2 2 ?", "0 0 30 2 *",
-		"0 0 0 29 2 ? 2261", "0 0 0 29 2 ? 2100", "0 0 0 29 2 ? 2027", "0 0 0 29 2 ? 2025-2027",
-		"0 0 0 29-31 2 ? 2100", "0 0 0 29 2 ? 2100,2200", "0 0 0 29 2 ? 2101/4",
-		// a step from `*` starts at 1970: 1970, 1974, ... are never leap years
-		"0 0 0 29 2 ? */4",
-	} {
-		var verr *ValidationError
-		if _, err := validateCron(cron); !errors.As(err, &verr) || verr.Field != "cron" {
-			t.Errorf("%q: got %v, want a ValidationError on cron", cron, err)
-		}
-	}
-	from := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
-	for _, tc := range []struct {
-		cron  string
-		first time.Time // the first fire after from; zero to skip the check
-	}{
-		{cron: "0 0 0 29 2 ? 2028", first: time.Date(2028, 2, 29, 0, 0, 0, 0, time.UTC)},
-		{cron: "0 0 0 29 2 ? 2096-2104", first: time.Date(2096, 2, 29, 0, 0, 0, 0, time.UTC)},
-		{cron: "0 0 0 29 2 ? 2028/4", first: time.Date(2028, 2, 29, 0, 0, 0, 0, time.UTC)},
-		{cron: "0 0 0 29-31 1,2 ?", first: time.Date(2027, 1, 29, 0, 0, 0, 0, time.UTC)},
-		{cron: "0 0 0 L 2 ?", first: time.Date(2027, 2, 28, 0, 0, 0, 0, time.UTC)},
-		{cron: "0 0 0 30 * ?", first: time.Date(2026, 6, 30, 0, 0, 0, 0, time.UTC)},
-		{cron: "0 0 0 ? 2 MON", first: time.Date(2027, 2, 1, 0, 0, 0, 0, time.UTC)},
-		// a past leap year is valid: such a cron never fires again (see expired)
-		{cron: "0 0 0 29 2 ? 2024"},
-		// From a year that is not a leap year, go-quartz fires these on a 1
-		// March first (see validateCron), so their fire is not checked here.
-		{cron: "0 0 0 29 2 ?"},
-		{cron: "0 0 0 31 4,5 ?"},
-	} {
-		cron, err := validateCron(tc.cron)
-		if err != nil {
-			t.Errorf("%q: got %v, want it valid", tc.cron, err)
-			continue
-		}
-		if tc.first.IsZero() {
-			continue
-		}
-		if got, err := nextFire(cron, from); err != nil || !got.Equal(tc.first) {
-			t.Errorf("%q: first fire after %v = %v, %v; want %v", tc.cron, from, got, err, tc.first)
-		}
-	}
-}
-
-// The quartz parser refuses a number out of its field's range alone, but takes
-// it in a list and fires it at another time: month 0 in the December before,
-// day 0 on the last day of the month before, minute 60 at minute 0 of the next
-// hour, hour 25 at 1:00 of the next day, day of the week 8 on Sunday, and day
-// of the week 0 once on a Saturday, then never again. validateCron refuses one
-// in a list of any field, low or high, with or without numbers in range beside
-// it.
-func TestValidateCronListOutOfRange(t *testing.T) {
-	t.Parallel()
-	for _, cron := range []string{
-		// the seconds field takes one number only, so it has no list
-		"0,60 0 0 * * ?",
-		"0 0,60 0 * * ?", "0 60,61 0 * * ?", "0,60 0 * * *",
-		"0 0 0,24 * * ?", "0 0 24,25 * * ?", "0 0,24 * * *",
-		"0 0 0 1 0,0 ?", "0 0 * 0,0 0", "0 0 0 1 0,1 ?", "0 0 0 L 0,1 ?", "0 0 0 1 1,13 ?", "0 0 0 1 JAN,13 ?",
-		"0 0 0 0,0 * ?", "0 0 0 0,1 * ?", "0 0 0 1,32 * ?", "0 0 0 32,33 * ?",
-		"0 0 0 ? * 0,1", "0 0 0 ? * 1,8", "0 0 0 ? * SUN,8", "0 0 0 ? * 8,9", "0 0 * * 8,9",
-		"0 0 3 * * ? 1969,2030", "0 0 3 * * ? 2030,2262", "0 0 0 29 2 ? 1904,2027",
+		"0 0 3 * * * 1969", "0 0 3 * * * 2262", "0 0 3 * * * 2259-2262",
+		"0 0 0 30 2 ?", "0 0 0 31 4 ?", "0 0 0 29 2 ? 2027",
+		"0 0 0 1 0,1 ?", "0 0,60 0 * * ?", "0 0 0 ? * 1,8",
+		"0 0 * * 7-5",
 	} {
 		var verr *ValidationError
 		if _, err := validateCron(cron); !errors.As(err, &verr) || verr.Field != "cron" {
@@ -970,8 +851,7 @@ func TestValidateCronListOutOfRange(t *testing.T) {
 		}
 	}
 	for _, cron := range []string{
-		"0 0,59 0,23 * * ?", "0 0 0 1,31 1,12 ?", "0 0 0 1 JAN,DEC ?", "0 0 3 * * ? 1970,2261",
-		"0 0 0 ? * 1,7", "0 0 0 ? * SUN,SAT", "0 0 0 ? * 6L", "0 0 0 ? * 6#3", "0 0 * * 0,7",
+		"0 0 3 * * ? 1970,2261", "0 0 0 29 2 ? 2028", "0 0 0 29 2 ?", "0 0 0 L 2 ?", "0 0 * * 0,7",
 	} {
 		if _, err := validateCron(cron); err != nil {
 			t.Errorf("%q: got %v, want it valid", cron, err)
@@ -979,18 +859,41 @@ func TestValidateCronListOutOfRange(t *testing.T) {
 	}
 }
 
-// nextFire is when cron, a stored form, fires next after from in UTC, as the
-// scheduler computes it.
-func nextFire(cron string, from time.Time) (time.Time, error) {
-	trigger, err := quartz.NewCronTriggerWithLoc(schedule.NormalizeCron(cron), time.UTC)
-	if err != nil {
-		return time.Time{}, err
-	}
-	next, err := trigger.NextFireTime(from.UnixNano())
-	if err != nil {
-		return time.Time{}, err
-	}
-	return time.Unix(0, next).UTC(), nil
+// The scheduler reports a next run on a date the cron names, also for a day
+// that some months lack, and for a 5-field day-of-week range that ends in 7
+// (Sunday).
+func TestScheduleNextRunIsADateTheCronNames(t *testing.T) {
+	forEachDB(t, func(t *testing.T, db *gorm.DB) {
+		svc := newService(t, db, Cfg{Location: time.UTC})
+		ctx := context.Background()
+		now := time.Now().UTC()
+		for _, tc := range []struct {
+			cron string
+			ok   func(next time.Time) bool
+		}{
+			{cron: "0 0 0 29 2 ?", ok: func(n time.Time) bool { return n.Month() == time.February && n.Day() == 29 }},
+			{cron: "0 0 0 31 * ?", ok: func(n time.Time) bool { return n.Day() == 31 }},
+			// every day at midnight
+			{cron: "0 0 * * 0-7", ok: func(n time.Time) bool { return n.Sub(now) <= 24*time.Hour }},
+			{cron: "0 0 * * 1-7", ok: func(n time.Time) bool { return n.Sub(now) <= 24*time.Hour }},
+			// Friday to Sunday
+			{cron: "0 0 * * 5-7", ok: func(n time.Time) bool {
+				return n.Weekday() == time.Friday || n.Weekday() == time.Saturday || n.Weekday() == time.Sunday
+			}},
+		} {
+			sc, err := svc.CreateSchedule(ctx, acme, ScanNotes, ScheduleInput{Cron: tc.cron, Enabled: true})
+			if err != nil {
+				t.Errorf("%q: %v", tc.cron, err)
+				continue
+			}
+			if next := sc.NextRunAt; next.IsZero() || !next.After(now) || !tc.ok(next) {
+				t.Errorf("%q (stored %q): next run %v, want a date the cron names", tc.cron, sc.Cron, next)
+			}
+			if err := svc.DeleteSchedule(ctx, acme, ScanNotes, sc.ID); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
 }
 
 func TestUnknownJob(t *testing.T) {
