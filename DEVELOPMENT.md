@@ -12,7 +12,7 @@ how to build another app from this one.
 
 - Go 1.21 or newer. A Go from 1.21 up to the `toolchain` line of `go.mod`, the Go CI and the release build with,
   switches by itself to that line (the go command downloads it; `GOTOOLCHAIN=auto`, the default). A newer Go is used
-  as-is; set `GOTOOLCHAIN` to the line (today `GOTOOLCHAIN=go1.26.11`) to reproduce CI. `make vuln` runs
+  as-is; set `GOTOOLCHAIN` to the line (today `GOTOOLCHAIN=go1.26.12`) to reproduce CI. `make vuln` runs
   the Go of the line itself, so the installed Go does not change its result
 - Node (the version in `webui/.nvmrc`, `nvm use` reads it) and npm, for the web UI and the spec lint
 - curl, tar, and sha256sum or shasum, for `make tools`
