@@ -126,13 +126,14 @@ spell: $(TYPOS) ## check docs and code for typos (allowed words and exclusions i
 	@$(TYPOS)
 	@echo "✅ typos found no typos"
 
-# gitleaks (https://github.com/gitleaks/gitleaks) is pinned in tools/go.mod; its rules and allowlist are in
-# .gitleaks.toml. `gitleaks dir` scans the files of the working tree, untracked ones included, so a new file is caught
-# before it is committed; the config allowlists the gitignored build, dependency and local data paths. --redact keeps a
-# found secret out of the output, which a CI log would publish.
+# gitleaks (https://github.com/gitleaks/gitleaks) is pinned in tools/go.mod. `gitleaks dir` scans the files of the
+# working tree, untracked ones included, so a new file is caught before it is committed. Its config,
+# .gitleaks-worktree.toml, extends the strict .gitleaks.toml with an allowlist of the gitignored build, dependency and
+# local data paths, which only a working tree scan reads. --redact keeps a found secret out of the output, which a CI
+# log would publish.
 .PHONY: secrets
-secrets: ## scan the working tree, untracked files included, for committed secrets with gitleaks (.gitleaks.toml)
-	@$(GO_TOOL) gitleaks dir . --config=.gitleaks.toml --no-banner --redact --verbose
+secrets: ## scan the working tree, untracked files included, for committed secrets with gitleaks (.gitleaks-worktree.toml)
+	@$(GO_TOOL) gitleaks dir . --config=.gitleaks-worktree.toml --no-banner --redact --verbose
 	@echo "✅ gitleaks found no secrets in the working tree"
 
 # The commits BASE..HEAD, so a secret added and removed again inside a branch fails too: `make secrets` no longer sees
@@ -142,6 +143,8 @@ secrets: ## scan the working tree, untracked files included, for committed secre
 # BASE that is not a local commit fails instead of scanning nothing.
 # --remerge-diff (git 2.36+) shows a merge commit as its change against git's own automatic merge, so a secret added
 # while resolving a conflict is scanned too; a clean merge shows nothing.
+# It uses the strict .gitleaks.toml, not the worktree allowlist: a gitignored path that `git add -f` forces into a
+# commit is scanned like any other file.
 .PHONY: secrets-range
 secrets-range: ## scan the commits BASE..HEAD for secrets with gitleaks (BASE=<commit>; CI: HEAD^1 of the PR merge commit)
 	@if [ -z "$(BASE)" ]; then echo "❌ BASE is not set: make secrets-range BASE=<commit>"; exit 1; fi
@@ -233,9 +236,19 @@ fuzz: ## run every fuzz target for FUZZTIME each (random, not part of verify)
 spec-lint: ## lint the OpenAPI spec against .spectral.yaml (needs node/npx)
 	@npx -y @stoplight/spectral-cli@$(SPECTRAL_VERSION) lint docs/openapi/api-v0.yaml --ruleset .spectral.yaml --fail-severity=warn
 
-# go-licence-detector (https://github.com/elastic/go-licence-detector) is pinned in tools/go.mod.
-license-check: ## check for invalid licenses
-	@go list -m -mod=readonly  -json all  | $(GO_TOOL) go-licence-detector -includeIndirect -rules zarf/allowedLicenses.json
+# One license policy for both ecosystems, zarf/allowedLicenses.json. The Go modules, indirect ones included, through
+# go-licence-detector (https://github.com/elastic/go-licence-detector, pinned in tools/go.mod), which reads its
+# "allowlist" and "maybelist". The production npm tree of the web UI through webui/scripts/license-check.mjs
+# (license-checker-rseidelsohn, pinned in webui/package-lock.json), which reads the same lists plus "npmOverrides"; it
+# reads webui/node_modules, so run make ui-prepare first. Both run, then the target fails if either found a license
+# off the list.
+license-check: ## check the licenses of the Go modules and the web UI's npm dependencies against zarf/allowedLicenses.json
+	@fail=0; \
+	go list -m -mod=readonly -json all | $(GO_TOOL) go-licence-detector -includeIndirect -rules zarf/allowedLicenses.json \
+		|| { echo "❌ go-licence-detector found a Go module license off zarf/allowedLicenses.json"; fail=1; }; \
+	(cd webui && npm run -s license-check) || fail=1; \
+	if [ $$fail -ne 0 ]; then exit 1; fi; \
+	echo "✅ every Go module and npm production package has an allowed license"
 
 # go mod verify skips modules that are not in the module cache, so download them first (a cold CI cache would check nothing).
 .PHONY: mod-verify
@@ -286,15 +299,41 @@ coverage: ## gate per-package and total coverage (thresholds in .testcoverage.ym
 	fi
 	@$(GO_TOOL) go-test-coverage --config=$(COVERAGE_CONFIG) --profile=$(COVER_PROFILE)
 
-ui-test: ## run the web UI type check and unit tests (needs node)
+# The web UI gates. Each reads webui/node_modules, so run make ui-prepare first; the npm tools (ESLint, Prettier,
+# vue-tsc, Vitest) are pinned by webui/package-lock.json.
+ui-lint: ## run ESLint on the web UI (webui/eslint.config.js); a warning fails it too
+	@cd webui && npm run -s lint
+	@echo "✅ eslint found no issues"
+
+ui-fmt-check: ## check the web UI is formatted with prettier (make -C webui fmt fixes it)
+	@cd webui && npm run -s format:check
+
+ui-type-check: ## check the web UI types with vue-tsc
+	@cd webui && npm run -s type-check
+	@echo "✅ vue-tsc found no type errors"
+
+ui-test: ## run the web UI unit tests
 	@cd webui && npm test
 
+ui-coverage: ## run the web UI unit tests and gate on the coverage thresholds of webui/vitest.config.ts (report in webui/coverage/)
+	@cd webui && npm run -s test:coverage
+
+# npm audit of the dependencies the release ships (--omit=dev), failing at high severity. The advisory database changes
+# over time, so the same commit can pass today and fail tomorrow: not in verify, but run daily by
+# .github/workflows/vuln.yml and by make tag before it changes any tag, like make vuln for the Go side.
+ui-audit: ## report known vulnerabilities of the web UI's production npm dependencies with npm audit (not in verify)
+	@cd webui && npm audit --omit=dev --audit-level=high
+	@echo "✅ npm audit found no high or critical vulnerabilities"
+
 # The gates of `make check`, the fast run of the pre-commit hook (lefthook.yml): tidy go.mods, lint (formatting
-# included, so no fmt step of its own) and the tests with -race. The gates of `make verify`, the full run of CI and
-# `make tag`: the check gates plus every other gate. verify does not call check: one list each, so the tests run once.
-# coverage reads the cover profile of test, so it comes after it.
-CHECK_TARGETS := tidy-check lint test
-VERIFY_TARGETS := mod-verify go-floor-check $(CHECK_TARGETS) license-check lint-sh lint-actions spell secrets coverage spec-lint ui-test ui-build
+# included, so no fmt step of its own), the tests with -race, and the web UI's lint, format check, type check and
+# tests. The gates of `make verify`, the full run of CI and `make tag`: the check gates plus every other gate. verify
+# does not call check: one list each, so the tests run once. coverage reads the cover profile of test, so it comes
+# after it; ui-coverage runs the web UI tests itself, so verify has no ui-test.
+GO_CHECK_TARGETS := tidy-check lint test
+UI_STATIC_TARGETS := ui-lint ui-fmt-check ui-type-check
+CHECK_TARGETS := $(GO_CHECK_TARGETS) $(UI_STATIC_TARGETS) ui-test
+VERIFY_TARGETS := mod-verify go-floor-check $(GO_CHECK_TARGETS) license-check lint-sh lint-actions spell secrets coverage spec-lint $(UI_STATIC_TARGETS) ui-coverage ui-build
 
 # run-gates: run every make target of the list 1 in order, then fail if any failed, so one run reports every failure.
 # 2 names the run in the result line. The + runs the loop under make -n too, as a recipe line naming $(MAKE) runs, so
@@ -313,7 +352,7 @@ echo "✅ $(2) passed"
 endef
 
 .PHONY: check
-check: ## run the fast gates (tidy-check, lint, test with -race) of the pre-commit hook; runs every one and fails if any fail
+check: ## run the fast gates (tidy-check, lint, test with -race, the web UI lint, format, type and test gates) of the pre-commit hook; runs every one and fails if any fail
 	$(call run-gates,$(CHECK_TARGETS),check)
 
 .PHONY: verify
@@ -475,8 +514,8 @@ check-git-clean: # check the git tree is clean: no staged, unstaged or untracked
 	fi
 
 # Runs the checks one after the other, the cheap ones first, and stops at the first that fails: the version format,
-# check-branch, check-git-clean, the whole verify, then vuln, before any tag is deleted or created, so a new CVE never
-# leaves the old tag deleted. They are recipe lines, not prerequisites, which make -j could run in parallel. TAG_SHA
+# check-branch, check-git-clean, the whole verify, then vuln and ui-audit, before any tag is deleted or created, so a
+# new CVE never leaves the old tag deleted. They are recipe lines, not prerequisites, which make -j could run in parallel. TAG_SHA
 # is HEAD when make reads the Makefile, before verify starts, and the tag points at it, so a commit made during a long
 # verify is never tagged unverified. A simply expanded target-specific variable, so make -n only prints the tag
 # command, with the SHA in it. Make expands it on every run, of any target, so git's error outside a repository or
@@ -484,7 +523,7 @@ check-git-clean: # check the git tree is clean: no staged, unstaged or untracked
 # locally and on origin, may fail because there is none, so those failures are ignored; the final push may not fail
 # silently: by then the remote tag may already be deleted, so a network, auth or protected-tag failure fails make tag.
 tag: TAG_SHA := $(shell git rev-parse --verify HEAD 2>/dev/null)
-tag: ## run verify and vuln on HEAD, then create and push the git tag that publishes a new release (main, clean tree)
+tag: ## run verify, vuln and ui-audit on HEAD, then create and push the git tag that publishes a new release (main, clean tree)
 	@[ "${version}" ] || ( echo ">> version is not set, usage: make tag version=\"v1.2.3\" "; exit 1 )
 	@echo "$(version)" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$$' || ( echo ">> version \"$(version)\" must look like v1.2.3 (leading v): release.yml only publishes v*.*.* tags"; exit 1 )
 	@[ -n "$(TAG_SHA)" ] || ( echo "❌ could not read the HEAD commit"; exit 1 )
@@ -492,6 +531,7 @@ tag: ## run verify and vuln on HEAD, then create and push the git tag that publi
 	@$(MAKE) --no-print-directory check-git-clean
 	@$(MAKE) --no-print-directory verify
 	@$(MAKE) --no-print-directory vuln
+	@$(MAKE) --no-print-directory ui-audit
 	@git tag -d $(version) || true
 	@git tag -a $(version) $(TAG_SHA) -m "Release version: $(version)"
 	@git push --delete origin $(version) || true

@@ -60,7 +60,8 @@ function initTheme(): void {
     watch(
         theme,
         (t, previous) => {
-            if (previous !== undefined || t !== DEFAULT_THEME) updatePrimaryPalette(primaryPalettes[t])
+            if (previous !== undefined || t !== DEFAULT_THEME)
+                updatePrimaryPalette(primaryPalettes[t])
         },
         { immediate: true }
     )

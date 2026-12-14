@@ -31,18 +31,25 @@ make fmt            # format the Go code in place (gofumpt and gci), the fix for
 make lint-sh        # shellcheck on the committed shell scripts (the pinned binary of bin/)
 make lint-actions   # actionlint and zizmor on the GitHub workflows of .github/workflows
 make spell          # typos on docs and code (allowed words in _typos.toml)
-make secrets        # gitleaks on the working tree, untracked files included (config in .gitleaks.toml)
-make secrets-range BASE=main  # gitleaks on the commits BASE..HEAD, as CI does with BASE=HEAD^1 on the PR merge commit
+make secrets        # gitleaks on the working tree, untracked files included (config in .gitleaks-worktree.toml)
+make secrets-range BASE=main  # gitleaks on the commits BASE..HEAD, as CI does with BASE=HEAD^1 on the PR merge commit (strict .gitleaks.toml)
 make vuln           # govulncheck per release platform, on go.mod's Go (not in verify; daily in CI, and in make tag)
 make tools          # download the pinned tools into bin/
 make spec-lint      # lint the OpenAPI spec with spectral
-make ui-test        # web UI type check and unit tests
+make ui-lint        # web UI ESLint
+make ui-fmt-check   # web UI Prettier check (make -C webui fmt fixes it)
+make ui-type-check  # web UI type check (vue-tsc)
+make ui-test        # web UI unit tests
+make ui-coverage    # web UI unit tests with the coverage floor of webui/vitest.config.ts
+make ui-audit       # npm audit of the web UI's production dependencies (not in verify; daily in CI, and in make tag)
 make ui-build       # web UI production build into webui/dist (run make ui-prepare once first)
-make check          # the fast gates: tidy-check, lint (formatting included), tests with -race
-make verify         # the full check: tests, license check, lint, secret scan, coverage gate, spec lint, UI tests, UI build
+make check          # the fast gates: tidy-check, lint (formatting included), tests with -race, the UI lint, format, type and test gates
+make verify         # the full check: tests, license check, lint, secret scan, coverage gates, spec lint, UI lint, format and type checks, UI build
 ```
 
-Run `make check` while you work: it runs `tidy-check`, `lint` and `make test`, the gates that catch most failures.
+Run `make check` while you work: it runs `tidy-check`, `lint`, `make test` and the fast UI gates (`ui-lint`,
+`ui-fmt-check`, `ui-type-check`, `ui-test`), the gates that catch most failures. The UI gates need `make ui-prepare`
+once.
 `make hooks` installs a git pre-commit hook that runs it on every commit (see Git hooks below).
 Run `make verify` before opening a PR. It runs every check and fails at the end if any failed, so one run
 reports all of them. CI runs the same `make verify` on every PR, and only on PRs (the `ci` workflow: `make tools`,
@@ -136,11 +143,11 @@ Try the whole release locally without publishing:
 Releases are built in CI by goreleaser, triggered by pushing a `v*.*.*` tag:
 
 ```sh
-make tag version="v1.2.3"   # on main with a clean tree; runs make verify and make vuln, then (re)creates and pushes the tag
+make tag version="v1.2.3"   # on main with a clean tree; runs make verify, make vuln and make ui-audit, then (re)creates and pushes the tag
 ```
 
-`make tag` checks the version format, that you are on `main` and that the tree is clean, then runs `make verify` and
-`make vuln` on the commit it tags, and tags only when every check passed. `main` only receives merged PRs, which the `ci` workflow
+`make tag` checks the version format, that you are on `main` and that the tree is clean, then runs `make verify`,
+`make vuln` and `make ui-audit` on the commit it tags, and tags only when every check passed. `main` only receives merged PRs, which the `ci` workflow
 (`make verify`) already gated; this runs the same gates once more on the commit that becomes the release.
 On the tag, `.github/workflows/release.yml` builds the zips, debs and container image with goreleaser. What each
 artifact contains, and the traps, are in [docs/agents/releasing.md](docs/agents/releasing.md).

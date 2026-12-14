@@ -45,3 +45,5 @@ coverage.out
 # coverage report of `make cover-report`
 cover.out
 cover.html
+# coverage report of `make ui-coverage`
+webui/coverage/

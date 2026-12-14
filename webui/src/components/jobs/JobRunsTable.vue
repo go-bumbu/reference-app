@@ -52,11 +52,11 @@ const jobTitle = (name: string) => props.jobs.find((j) => j.name === name)?.titl
             <DataTable
                 :value="runs"
                 :loading="loading"
-                dataKey="id"
-                stripedRows
+                data-key="id"
+                striped-rows
                 size="small"
                 class="runs-table"
-                @rowClick="(e: DataTableRowClickEvent) => emit('open', e.data as JobRun)"
+                @row-click="(e: DataTableRowClickEvent) => emit('open', e.data as JobRun)"
             >
                 <template #empty><div class="empty-table">No runs yet</div></template>
                 <Column header="Job">
@@ -64,10 +64,10 @@ const jobTitle = (name: string) => props.jobs.find((j) => j.name === name)?.titl
                         <span :data-test="`run-${data.id}`">{{ jobTitle(data.job) }}</span>
                     </template>
                 </Column>
-                <Column header="Queued" headerClass="col-wide" bodyClass="col-wide">
+                <Column header="Queued" header-class="col-wide" body-class="col-wide">
                     <template #body="{ data }">{{ formatDate(data.queuedAt) }}</template>
                 </Column>
-                <Column header="Duration" headerClass="col-wide" bodyClass="col-wide">
+                <Column header="Duration" header-class="col-wide" body-class="col-wide">
                     <template #body="{ data }">{{ runDuration(data) }}</template>
                 </Column>
                 <Column header="Status">
