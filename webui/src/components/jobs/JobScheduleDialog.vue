@@ -213,7 +213,7 @@ const busy = computed(() => saving.value || removingId.value !== null)
                     </small>
                 </div>
                 <div class="field-inline">
-                    <Checkbox v-model="enabled" :binary="true" inputId="schedule-enabled" />
+                    <Checkbox v-model="enabled" :binary="true" input-id="schedule-enabled" />
                     <label for="schedule-enabled">Enabled</label>
                 </div>
                 <Message v-if="formError" severity="error" :closable="false">

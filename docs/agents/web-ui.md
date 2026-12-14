@@ -72,9 +72,18 @@ See [api.md](api.md) for the contract it consumes.
   sends `DEV_USER` / `DEV_TENANT` (default `admin` / `default`, the demo data's user; an empty value sends none) as
   `Remote-User` / `Remote-Tenant` — keep those names in step with `zarf/config.yaml`. Like a real proxy it passes
   `/api/key` through untouched. `make run-ui` serves the embedded UI on `:8081` with no proxy, so it runs `none`.
-- `make ui-test` runs `vue-tsc --noEmit` and `vitest run`, and `make ui-build` runs `npm run build` into the
-  gitignored `webui/dist` (not into `app/spa/files/ui`; run `make ui-prepare` first). Both are part of `make verify`,
-  which CI runs on every PR.
+- The UI gates ([testing.md](testing.md)): `make ui-lint` (ESLint, `webui/eslint.config.js`), `make ui-fmt-check`
+  (Prettier), `make ui-type-check` (`vue-tsc --noEmit`), `make ui-test` (`vitest run`), `make ui-coverage` (the same
+  run with the thresholds of `webui/vitest.config.ts`) and `make ui-build` (`npm run build` into the gitignored
+  `webui/dist`, not into `app/spa/files/ui`). Run `make ui-prepare` first. `make check` runs the first four, `make
+  verify` all but `ui-test`, which `ui-coverage` replaces; CI runs `verify` on every PR. `make -C webui fmt` fixes a
+  formatting failure, and `npx eslint . --fix` in `webui/` most lint warnings.
+- `webui/go.mod` is a module boundary, not a module anyone builds: it keeps `webui/` out of the main module's
+  `./...`. npm packages can ship Go sources (`flatted`, a dependency of ESLint, has a `golang/` folder), which
+  `make test`, `make lint` and `make coverage` would otherwise build, lint and count. Keep the file.
+- `webui/scripts/` holds the npm half of `make license-check` (`license-check.mjs`, policy in `licenses.mjs`, tested
+  by `licenses.spec.ts`): the production dependencies against `zarf/allowedLicenses.json`, the list the Go check
+  reads too.
 - `allowScripts` in `webui/package.json` lists the dependencies whose install scripts run, each pinned to its
   installed version: `esbuild` and `vue-demi` need theirs. npm 11 skips the scripts of any other dependency and warns;
   CI's npm 10 (Node 22) ignores the field and runs them all. After an upgrade changes one of those versions, `npm ci`

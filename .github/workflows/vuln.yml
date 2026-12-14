@@ -1,10 +1,12 @@
 # Known vulnerabilities: `make vuln` runs govulncheck (pinned in tools/go.mod)
-# on ./... . The Go vulnerability database changes over time, so the same
-# commit can pass today and fail tomorrow: this is no PR gate and not part of
-# `make verify`, but a daily run, so a new CVE in code the module reaches fails
-# a job. GitHub's default notification for a failed scheduled run reports it;
-# the workflow opens no issue, so it needs no write permission. `make tag`
-# runs `make vuln` too, before it changes any tag.
+# on ./... , and `make ui-audit` runs npm audit on the web UI's production
+# dependencies. Both advisory databases change over time, so the same commit
+# can pass today and fail tomorrow: this is no PR gate and not part of
+# `make verify`, but a daily run, so a new CVE in code the module reaches or in
+# a package the UI ships fails a job. GitHub's default notification for a
+# failed scheduled run reports it; the workflow opens no issue, so it needs no
+# write permission. `make tag` runs `make vuln` and `make ui-audit` too, before
+# it changes any tag.
 name: vuln
 
 on:
@@ -39,3 +41,25 @@ jobs:
 
       - name: Check for known vulnerabilities
         run: make vuln
+
+  ui-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The Node of webui/.nvmrc, the one ci.yml uses. No npm cache: this daily
+      # job is no gate, so its speed does not matter.
+      - name: Setup Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: webui/.nvmrc
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: make ui-prepare
+
+      - name: Check for known vulnerabilities
+        run: make ui-audit

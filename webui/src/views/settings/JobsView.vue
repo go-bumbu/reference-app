@@ -149,7 +149,7 @@ function lastRunText(row: JobRow): string {
                         <DataTable
                             :value="rows"
                             :loading="jobsQuery.isLoading.value"
-                            dataKey="name"
+                            data-key="name"
                             size="small"
                         >
                             <template #empty><div class="empty-table">No jobs</div></template>
@@ -169,7 +169,7 @@ function lastRunText(row: JobRow): string {
                                     </div>
                                 </template>
                             </Column>
-                            <Column header="Schedule" headerClass="col-wide" bodyClass="col-wide">
+                            <Column header="Schedule" header-class="col-wide" body-class="col-wide">
                                 <template #body="{ data }">
                                     <span
                                         class="schedule-summary"
@@ -223,7 +223,7 @@ function lastRunText(row: JobRow): string {
                         :runs="runs"
                         :jobs="jobs"
                         :loading="runsQuery.isLoading.value"
-                        :cancelingId="cancelingId"
+                        :canceling-id="cancelingId"
                         @cancel="cancel"
                         @open="openLog"
                     />

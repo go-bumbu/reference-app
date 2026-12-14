@@ -103,7 +103,7 @@ function submit() {
                 v-model="body"
                 :invalid="!!errors.body"
                 rows="5"
-                autoResize
+                auto-resize
                 data-test="body"
             />
             <small v-if="errors.body" class="error">{{ errors.body }}</small>
