@@ -2,7 +2,7 @@ module github.com/go-bumbu/reference-app
 
 go 1.26.0
 
-toolchain go1.26.11
+toolchain go1.26.12
 
 require (
 	github.com/getkin/kin-openapi v0.147.0
