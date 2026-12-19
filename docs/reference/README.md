@@ -22,7 +22,8 @@ point into that app. Copy the pattern when your app has the need, not before.
 | [api.md](api.md) | contract-first endpoints, handlers, problem+json, contract tests, Go client | modules-and-database |
 | [auth-and-tenancy.md](auth-and-tenancy.md) | delegated auth, tenants and users, tenant isolation | api, modules-and-database |
 | [web-ui.md](web-ui.md) | Vue SPA, its API layer, embedding it in the binary | api |
-| [build-and-release.md](build-and-release.md) | verify gates, CI and release process, goreleaser, deb, container image | everything above |
+| [quality-gates.md](quality-gates.md) | every check (`make check`, `make verify`, scheduled scans), where each runs, tool pins, thresholds, the rules to keep | project-layout |
+| [build-and-release.md](build-and-release.md) | CI and release process, goreleaser, deb, container image | quality-gates and everything above |
 
 ## Starting a new app from a copy
 
@@ -35,7 +36,8 @@ point into that app. Copy the pattern when your app has the need, not before.
    contract tests, `libs/client`, UI. The contract and client tests exercise notes until then.
 5. Choose the auth method and tenancy model ([auth-and-tenancy.md](auth-and-tenancy.md)) before you store real
    data. Adding tenancy to existing data later is expensive.
-6. Set up releases last ([build-and-release.md](build-and-release.md)).
+6. Confirm the gates run on every PR ([quality-gates.md](quality-gates.md) → "Done when").
+7. Set up releases last ([build-and-release.md](build-and-release.md)).
 
 ## Rename checklist
 

@@ -1,85 +1,10 @@
-# Build and release — verify gates, CI and release process, goreleaser, deb, container image
+# Build and release — CI and release process, goreleaser, deb, container image
 
-How a new app checks its quality and ships. Copy the `Makefile`, `tools/`, `webui/.nvmrc`, `.golangci.yaml`,
-`.spectral.yaml`, `_typos.toml`, `.gitleaks.toml`, `.gitleaks-worktree.toml`, `.testcoverage.yml`, `lefthook.yml`, `zarf/allowedLicenses.json`,
-`.github/workflows/{ci,release,fuzz,vuln}.yml`, `.github/golangci-lint-matcher.json`, both `.goreleaser*.yaml` files and
-`zarf/{packaging,docker}/`, and give your `go.mod` a `toolchain` line (`go mod edit -toolchain=go1.x.y`). Then apply
-the renames in [README.md](README.md). Background:
+How a new app ships. Copy the `Makefile`, `tools/`, `.github/workflows/{ci,release}.yml`, both `.goreleaser*.yaml`
+files and `zarf/{packaging,docker}/`, and give your `go.mod` a `toolchain` line (`go mod edit -toolchain=go1.x.y`).
+Then apply the renames in [README.md](README.md). The checks a change passes before it ships, and the files they
+need, are in [quality-gates.md](quality-gates.md). Background:
 [../agents/testing.md](../agents/testing.md) and [../agents/releasing.md](../agents/releasing.md).
-
-## Local gates
-
-| Target | Runs |
-|---|---|
-| `make test` / `make test-alldbs` | Go tests with `-race` (needs cgo) and `-shuffle` on a fixed seed (`TEST_SHUFFLE`, `on` for a random order); the second adds Postgres through testdbs (needs docker) |
-| `make lint` | golangci-lint v2, the release binary pinned by `GOLANGCI_LINT_VERSION` and downloaded into `bin/` (`make tools`); checks formatting too |
-| `make fmt` | `golangci-lint fmt` with the same binary: rewrites the Go files with the formatters of `.golangci.yaml`; the fix for `make lint`, not part of `verify` |
-| `make lint-sh` | shellcheck, pinned by `SHELLCHECK_VERSION`, on every committed `*.sh` (the deb's `zarf/packaging/` scripts) |
-| `make lint-actions` | actionlint (pinned in `tools/go.mod`, with the pinned shellcheck for `run:` blocks) and zizmor `--offline` (pinned by `ZIZMOR_VERSION`) on `.github/workflows` |
-| `make spell` | typos, pinned by `TYPOS_VERSION`, on every file git does not ignore; exclusions and allowed words in `_typos.toml` |
-| `make secrets` | gitleaks (pinned in `tools/go.mod`) on the working tree, untracked files included (`gitleaks dir .`); `.gitleaks-worktree.toml` extends `.gitleaks.toml` and allowlists only the gitignored build, dependency and local data paths |
-| `make secrets-range` | gitleaks on the commits `BASE..HEAD` (`BASE=<commit>`), merge commits through `--remerge-diff`, with the strict `.gitleaks.toml` (default rules, no allowlist, so a file forced in with `git add -f` is scanned): CI runs it with `BASE=HEAD^1` on the PR's merge commit, so a secret added and removed again inside a branch fails; not part of `verify`, which has no base |
-| `make vuln` | govulncheck (pinned in `tools/go.mod`) on `./...`: fails on a known vulnerability the code reaches, in a module or the standard library of the Go of the `toolchain` line of `go.mod`, or of `go<go line>` when it has none (`go1.26.0` for a `go 1.26` line without a patch number, which no toolchain is named after), since `go mod tidy` drops a `toolchain` line equal to the `go` line (it puts that toolchain's `bin/` first on `PATH` with `GOTOOLCHAIN=local` and `GOROOT` set to its root, which a `GOROOT` exported by the shell would otherwise override, so it scans the Go the release builds with, whatever Go is installed), once per platform the release ships (`VULN_PLATFORMS`, kept in sync with both `.goreleaser*.yaml` files, with `GOOS`/`GOARCH` and `CGO_ENABLED=0`; the host-built govulncheck binary from `go tool -n`, since `GOOS` set for `go tool` would build one the host cannot run), every platform scanned before it fails; not part of `verify`, since the database changes over time, but run daily by `vuln.yml` and by `make tag` before it changes any tag |
-| `make spec-lint` | spectral on the OpenAPI spec |
-| `make ui-lint` | ESLint on `webui/` (`webui/eslint.config.js`: the recommended ESLint, typescript-eslint and vue rules, then eslint-config-prettier); a warning fails it |
-| `make ui-fmt-check` | `prettier --check` on `webui/` |
-| `make ui-type-check` | `vue-tsc --noEmit` |
-| `make ui-test` | Vitest; in `check` |
-| `make ui-coverage` | Vitest with the coverage thresholds of `webui/vitest.config.ts`; in `verify`, in place of `ui-test` |
-| `make ui-audit` | `npm audit --omit=dev --audit-level=high` on the UI's production dependencies; not part of `verify`, for the reason `vuln` is not, but run daily by the `ui-audit` job of `vuln.yml` and by `make tag` |
-| `make ui-build` | `npm run build` into the gitignored `webui/dist`, after `make ui-prepare`; catches a broken production build without touching the embedded UI |
-| `make mod-verify` | `go mod download` + `go mod verify`: the module cache matches `go.sum` |
-| `make tidy-check` | `go mod tidy -diff` for `go.mod` and `go -C tools mod tidy -diff` for `tools/go.mod`: fails when either is not tidy |
-| `make go-floor-check` | the `go` line of `go.mod` is not above `GO_FLOOR`, the minimum Go your consumers inherit |
-| `make check` | the fast gates `CHECK_TARGETS`: tidy-check, lint, test (with `-race`), ui-lint, ui-fmt-check, ui-type-check, ui-test; the pre-commit hook of `lefthook.yml` runs it |
-| `make hooks` | `lefthook install` (pinned in `tools/go.mod`): installs the hooks of `lefthook.yml`; refuses when git's `core.hooksPath` is set, and never forces |
-| `make verify` | every gate, `VERIFY_TARGETS`: mod-verify, go-floor-check, tidy-check, lint, test, license-check, lint-sh, lint-actions, spell, secrets, coverage, spec-lint, ui-lint, ui-fmt-check, ui-type-check, ui-coverage, ui-build |
-| `make fuzz` | every fuzz target for `FUZZTIME` (10s) each; random, so not part of `verify` |
-
-- **Coverage gate: at least 70% per package and 85% in total** across `internal/` and `libs/`, checked by
-  `go-test-coverage` (pinned in `tools/go.mod`) with the thresholds and exclusions of `.testcoverage.yml`. `app/`
-  and `main.go` are excluded, from the total too: `app/` is covered by router and process tests, which a
-  per-package profile credits to the test's own package, so its numbers would only drag the total down. Raise the
-  thresholds over time, and never lower them to get a green build.
-- **Lint**: the `standard` linters plus `gosec`, complexity limits (`gocyclo` 15, `gocognit` 15, `nestif` 6, all skipped
-  in tests), correctness linters (`errorlint`, `nilerr`, `nilnil`, `bodyclose`, `noctx`, `contextcheck`, `rowserrcheck`,
-  `sqlclosecheck`, `forcetypeassert`, `exhaustive`; tests included), idiom and modern Go linters (`gocritic` with its
-  default checks plus the `diagnostic` tag, `revive` with its default rules, `modernize`, `intrange`, `perfsprint`,
-  `usestdlibvars`, `unconvert`, `unparam`, `errname`; tests included), the test linters `tparallel` and `thelper` (with
-  an `exclusions.rules` entry for test bodies passed to a per-database runner such as `forEachDB`, where `t.Helper()`
-  would hide the failing line), docs linters (`revive`'s default rules `exported` and `package-comments` want a doc
-  comment on every package and exported name, `internal/` included; `godot` with its default scope, `declarations`;
-  `misspell`), `depguard` with the layer rules ([project-layout.md](project-layout.md) → "Making the tiers visible"; its
-  deny entries name the module path, marked `# TODO replace`), and `nolintlint` set so every `//nolint` names its linter
-  and gives a reason. The `formatters:` section adds `gofumpt` and `gci` (groups: standard, default, `localmodule`) to
-  the same run, so an unformatted file fails `make lint`; `localmodule` reads the module path from `go.mod`, so nothing
-  needs renaming. Set `issues.max-same-issues` and `issues.max-issues-per-linter` to `0` and `issues.uniq-by-line` to
-  `false`, so a run lists every issue: the defaults hide all but 3 issues with the same text (every formatter issue has
-  the same text), and all but one issue per line (a blank import of a sibling module shows `revive` and hides
-  `depguard`).
-- **License check**: one list, `zarf/allowedLicenses.json`, for both ecosystems. `go-licence-detector` checks every
-  Go module, indirect ones included, against its `allowlist` and `maybelist`; `webui/scripts/license-check.mjs`
-  checks the UI's production npm packages against the same lists, plus the npm-only `npmOverrides` for a package
-  whose metadata is wrong. `make license-check` runs both. Review the list for your project's license. It and `go-test-coverage` are pinned in
-  `tools/go.mod`, a separate module that keeps tool dependencies out of the main `go.mod`, and run through
-  `go tool -modfile=tools/go.mod`.
-- **Tool pins**: the Makefile pins golangci-lint, goreleaser, shellcheck, typos and zizmor as `*_VERSION` variables;
-  `make tools` downloads their release binaries into `bin/` with the version in the file name, checked against the
-  release's checksums, and the targets that use them fetch them on first use. shellcheck, typos and zizmor publish no
-  checksums file, so their sha256 per platform is pinned next to the version (`SHELLCHECK_SHA256_<os>_<arch>`,
-  `TYPOS_SHA256_<os>_<arch>`, `ZIZMOR_SHA256_<os>_<arch>`): update those with the version. `make print-VAR` prints a pin
-  or path for CI. Add `/bin/` to your `.gitignore`: `make tag` and goreleaser refuse a dirty tree. Go tools (actionlint,
-  gitleaks, govulncheck, go-licence-detector, go-test-coverage, lefthook) go in `tools/go.mod`, spectral's version in `SPECTRAL_VERSION` (run through
-  npx), and Node's in `webui/.nvmrc`, which setup-node reads through `node-version-file`. Go's own version is the
-  `toolchain` line of `go.mod` (`go mod edit -toolchain=go1.x.y`): setup-go installs it through
-  `go-version-file: go.mod` in every workflow, and `make vuln` scans its standard library, so that one edit moves CI,
-  the release and the scan together. The workflows hold no tool version of their own: they run `make tools` and the
-  make targets.
-- `verify` runs every target, collects the failures and fails at the end, so one run reports all of them. `check`
-  runs its shorter list the same way; `verify` does not call `check`, so the tests run once.
-- `make test` writes one cover profile and `make coverage` gates on it, so `verify` runs the suite once.
-- `check-git-clean` (a guard of `make tag`) fails when `git status --porcelain` prints anything, untracked files
-  included, and lists the dirty files.
 
 ## CI and release process
 
@@ -103,7 +28,8 @@ stands in for a green `main` while nothing reaches `main` without a PR, so set t
   `v*.*.*` tags), off `main`, or with a dirty tree (untracked files included), in that order, the cheap checks
   first, and then runs `verify`, `vuln` and `ui-audit`, all before any tag is deleted or created. They are recipe lines, not prerequisites, which `make -j` could run in parallel. It
   reads HEAD's SHA into a target-specific `TAG_SHA :=` before `verify` starts and tags that SHA, so a commit made
-  during a long `verify` is never tagged unverified.
+  during a long `verify` is never tagged unverified. The dirty-tree guard, `check-git-clean`, fails when
+  `git status --porcelain` prints anything, untracked files included, and lists the dirty files.
 
 ### CI (`.github/workflows/`)
 
@@ -147,9 +73,8 @@ stands in for a green `main` while nothing reaches `main` without a PR, so set t
   and the `run:` shell with actionlint, so CI checks its own workflows through `make verify`.
 - `ci.yml` caches golangci-lint's analysis (`~/.cache/golangci-lint`) with `actions/cache`, keyed on the pin
   (`make -s print-GOLANGCI_LINT_VERSION`) and the `go.sum` hash, so a lint run rechecks only what changed.
-- When the repo grows a second component (a desktop app, a website), add its checks to `make verify`, so the one
-  `ci / verify` job runs them too. *(aether instead gives each component its own workflow: `server.yml`,
-  `webui.yml`, `player.yml`)*
+- When the repo grows a second component (a desktop app, a website), add its checks to `make verify`
+  ([quality-gates.md](quality-gates.md) → "Adding, changing or dropping a gate").
 - **A job that must run after the release goes inside `release.yml`** with `needs:`. goreleaser publishes with
   `GITHUB_TOKEN`, and events caused by that token start no workflows, so `on: release` never fires. *(aether: the
   GitHub Pages `site` job)*

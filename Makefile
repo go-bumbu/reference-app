@@ -325,7 +325,7 @@ ui-audit: ## report known vulnerabilities of the web UI's production npm depende
 	@cd webui && npm audit --omit=dev --audit-level=high
 	@echo "✅ npm audit found no high or critical vulnerabilities"
 
-# The gates of `make check`, the fast run of the pre-commit hook (lefthook.yml): tidy go.mods, lint (formatting
+# The gates of `make check`, the fast run you start by hand while you work: tidy go.mods, lint (formatting
 # included, so no fmt step of its own), the tests with -race, and the web UI's lint, format check, type check and
 # tests. The gates of `make verify`, the full run of CI and `make tag`: the check gates plus every other gate. verify
 # does not call check: one list each, so the tests run once. coverage reads the cover profile of test, so it comes
@@ -352,7 +352,7 @@ echo "✅ $(2) passed"
 endef
 
 .PHONY: check
-check: ## run the fast gates (tidy-check, lint, test with -race, the web UI lint, format, type and test gates) of the pre-commit hook; runs every one and fails if any fail
+check: ## run the fast gates (tidy-check, lint, test with -race, the web UI lint, format, type and test gates); runs every one and fails if any fail
 	$(call run-gates,$(CHECK_TARGETS),check)
 
 .PHONY: verify
@@ -468,14 +468,6 @@ $(TYPOS):
 
 $(ZIZMOR):
 	$(call fetch-release,https://github.com/zizmorcore/zizmor/releases/download/$(ZIZMOR_VERSION),zizmor-$(ZIZMOR_TARGET).tar.gz,sha256:$(ZIZMOR_SHA256_$(TOOLS_OS)_$(TOOLS_ARCH)),zizmor,$@)
-
-# lefthook (https://github.com/evilmartians/lefthook) is pinned in tools/go.mod and configured in lefthook.yml: its
-# pre-commit hook runs `make check`. Plain `lefthook install`: it refuses when git's core.hooksPath is set (a global
-# hooks dir, say), and this target never overrides that, since --force or --reset-hooks-path would change your git
-# setup. DEVELOPMENT.md says what to do then.
-.PHONY: hooks
-hooks: ## install the git hooks of lefthook.yml (pre-commit: make check)
-	@$(GO_TOOL) lefthook install
 
 .PHONY: tools
 tools: $(GOLANGCI_LINT) $(GORELEASER) $(SHELLCHECK) $(TYPOS) $(ZIZMOR) ## download the pinned tools into bin/ (and the Go tools of tools/go.mod)
