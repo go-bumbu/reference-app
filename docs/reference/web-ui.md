@@ -100,7 +100,7 @@ Add the type to `types.ts`, the function to `api.ts`, a hook and key in `useApi.
 `make ui-lint` (ESLint), `make ui-fmt-check` (Prettier), `make ui-type-check` (`vue-tsc --noEmit`),
 `make ui-coverage` (`vitest run --coverage` with the thresholds of `webui/vitest.config.ts`) and `make ui-build`
 (`npm run build` into `webui/dist`) are part of `make verify`, which CI runs on every PR, so a broken production
-build fails before release. `make check`, the pre-commit hook, runs the first three and `make ui-test`. `ui-build` leaves
+build fails before release. `make check`, the fast local run, runs the first three and `make ui-test`. `ui-build` leaves
 the embedded UI alone; `make package-ui`, which reinstalls `node_modules` and overwrites it, stays out of `verify`.
 
 Keep `webui/go.mod`, a module boundary with no code: without it the Go `./...` walks into `webui/node_modules`, and
