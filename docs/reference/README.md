@@ -23,7 +23,7 @@ point into that app. Copy the pattern when your app has the need, not before.
 | [auth-and-tenancy.md](auth-and-tenancy.md) | delegated auth, tenants and users, tenant isolation | api, modules-and-database |
 | [web-ui.md](web-ui.md) | Vue SPA, its API layer, embedding it in the binary | api |
 | [quality-gates.md](quality-gates.md) | every check (`make check`, `make verify`, scheduled scans), where each runs, tool pins, thresholds, the rules to keep | project-layout |
-| [build-and-release.md](build-and-release.md) | CI and release process, goreleaser, deb, container image | quality-gates and everything above |
+| [build-and-release.md](build-and-release.md) | CI and release process, private-repo CI options, goreleaser, deb, container image | quality-gates and everything above |
 
 ## Starting a new app from a copy
 
