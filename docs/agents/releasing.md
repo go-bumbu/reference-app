@@ -8,8 +8,8 @@ the gates a change must pass first are in [testing.md](testing.md).
 - `make tag` runs its checks one after the other and stops at the first that fails: the version looks like `v1.2.3`
   (optionally `-rc.1`), you are on `main` (`check-branch`), the tree is clean (`check-git-clean`:
   `git status --porcelain` is empty, so untracked files block a tag too; it lists the dirty files), then
-  **`make verify`** runs in full. The `ci` workflow ran `make verify` on every PR that built this `main` (on PRs only,
-  not on `main` or tags); `make tag` runs it once more on the exact commit it tags, which needs the local setup of
+  **`make verify`** runs in full. The `ci` workflow ran `make verify` on every PR that built this `main` (not on
+  the merge or on tags; the `weekly` workflow runs it on `main` once a week); `make tag` runs it once more on the exact commit it tags, which needs the local setup of
   `verify` (`make ui-prepare` once). It tags the commit HEAD was when `make tag` started, not a commit made while
   verify ran. Then **`make vuln`** (govulncheck) runs on it: a known vulnerability in code the module reaches, in a
   module or in the standard library of the Go of the `toolchain` line of `go.mod` (of its `go` line when `go.mod` has
@@ -20,11 +20,12 @@ the gates a change must pass first are in [testing.md](testing.md).
   `.goreleaser*.yaml` files when you add or drop a platform. It is not in `verify`, whose result must not change
   with the day's vulnerability database, and runs before any tag is deleted or created, so a new CVE never leaves
   the old tag deleted. It needs the network, as the push does; there is no switch to skip it: upgrade to the fixed
-  version it names. The `fuzz` workflow runs on a schedule and on demand and is no release gate
-  ([testing.md](testing.md), Fuzzing); the daily `vuln` workflow runs `make vuln` between releases. After `make
+  version it names. The `fuzz` job of the `weekly` workflow is no release gate
+  ([testing.md](testing.md), Fuzzing); its `vuln` job runs `make vuln` between releases, weekly and after a Go
+  dependency bump. After `make
   vuln`, **`make ui-audit`** (`npm audit --omit=dev --audit-level=high`) stops the tag on a high or critical advisory
-  for an npm package the UI ships; it is outside `verify` for the same reason, and the `ui-audit` job of the `vuln`
-  workflow runs it daily. `make tag` deletes and re-pushes an existing tag of the same name — never re-tag a version that has been published. Deleting
+  for an npm package the UI ships; it is outside `verify` for the same reason, and the `ui-audit` job of the `weekly`
+  workflow runs it between releases. `make tag` deletes and re-pushes an existing tag of the same name — never re-tag a version that has been published. Deleting
   a tag that does not exist is not an error, but `make tag` fails when the final push fails (network, auth, a
   protected tag): the remote tag may already be deleted by then, so fix the cause and run it again.
 - Never tag or push on your own; releasing is the maintainer's call.

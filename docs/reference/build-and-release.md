@@ -1,6 +1,6 @@
 # Build and release — CI and release process, goreleaser, deb, container image
 
-How a new app ships. Copy the `Makefile`, `tools/`, `.github/workflows/{ci,release}.yml`, both `.goreleaser*.yaml`
+How a new app ships. Copy the `Makefile`, `tools/`, `.github/workflows/{ci,weekly,release}.yml`, both `.goreleaser*.yaml`
 files and `zarf/{packaging,docker}/`, and give your `go.mod` a `toolchain` line (`go mod edit -toolchain=go1.x.y`).
 Then apply the renames in [README.md](README.md). The checks a change passes before it ships, and the files they
 need, are in [quality-gates.md](quality-gates.md). Background:
@@ -11,19 +11,20 @@ need, are in [quality-gates.md](quality-gates.md). Background:
 The path from a change to a published release:
 
 1. **Open a PR.** The `ci` workflow runs `make verify` on it. Run `make verify` locally first: it is the same run.
-2. **Merge.** Squash-merge once every check is green. `main` gets no CI run of its own. It only receives merged
-   PRs, so a green PR stands in for a green `main`.
+2. **Merge.** Squash-merge once every check is green. The merge is not re-checked: `main` only receives
+   merged PRs, so a green PR stands in for a green `main`. `weekly.yml` runs `make verify` on `main` once a week and
+   after a Go dependency bump.
 3. **Tag.** `make tag version="vX.Y.Z"` on an up-to-date `main` runs `make verify`, `make vuln` and `make ui-audit`, then creates
    and pushes an annotated tag on the commit it verified.
 4. **Release.** The tag starts `release.yml`, which builds and publishes with goreleaser. It runs no tests,
    because the PRs that built this `main` already did, and `make tag` verified the tagged commit.
 
-CI runs every check once, on the PR, and `make tag` runs them again locally on the commit it tags. A green PR only
+CI runs every check of a change once, on its PR, and `make tag` runs them again locally on the commit it tags. A green PR only
 stands in for a green `main` while nothing reaches `main` without a PR, so set this up on the repo when you copy it:
 
 - **Protect `main`**: no direct pushes, and require the `ci / verify` check before merging.
 - **Require the branch to be up to date before merging**, or use a merge queue. Otherwise two PRs that each pass
-  can break `main` together, and nothing notices until the next PR runs.
+  can break `main` together, and nothing notices until the next PR or the weekly run.
 - Keep `make tag`'s guards. It refuses with a version outside `vX.Y.Z[-pre]` (because `release.yml` only fires on
   `v*.*.*` tags), off `main`, or with a dirty tree (untracked files included), in that order, the cheap checks
   first, and then runs `verify`, `vuln` and `ui-audit`, all before any tag is deleted or created. They are recipe lines, not prerequisites, which `make -j` could run in parallel. It
@@ -46,16 +47,19 @@ stands in for a green `main` while nothing reaches `main` without a PR, so set t
 - `release.yml`: runs on `v*.*.*` tags only, with the goreleaser pinned in the Makefile (`make tools`, then
   `"$(make -s print-GORELEASER)" release --clean`). Its jobs ask for their own write permissions (the workflow
   grants none), and setup-go and setup-node cache nothing, so a release never restores a cache another run wrote.
-- `fuzz.yml` (daily and `workflow_dispatch`, never on PRs): `make fuzz`, 10s per fuzz target. Fuzzing is random, so
-  it is no gate; the gate is the committed seed corpus in each package's `testdata/fuzz/`, which `make test` runs.
-  It caches `$(go env GOCACHE)/fuzz` between runs, also after a failing run, so fuzzing resumes instead of restarting
-  from the seeds, and on a failure uploads the new `testdata/fuzz` files as an artifact. A human commits that input
-  with its fix, so the workflow needs only `contents: read`.
-- `vuln.yml` (daily and `workflow_dispatch`, never on PRs): `make vuln` with the Go of the `toolchain` line of `go.mod`,
-  and `make ui-audit` in a second job with the Node of `webui/.nvmrc`. Not a PR gate,
-  because the vulnerability database changes over time and a gate must give a commit the same result every day.
-  A failed run is reported by GitHub's default notification for scheduled runs and opens no issue, so the workflow
-  needs only `contents: read`.
+- `weekly.yml` (weekly, `workflow_dispatch`, and a push to `main` that changes `go.mod`, `go.sum`, `tools/go.mod` or
+  `tools/go.sum`; never on PRs): four separate jobs, so GitHub's notification names the check that failed and nothing
+  but `make verify` fills the PR caches. A push runs only `cache` and `vuln`. A failed run is reported by GitHub's
+  default notification and opens no issue, so the workflow needs only `contents: read`.
+  - `cache`: `make verify` on `main`, then saves the caches the PRs restore (below).
+  - `vuln`: `make vuln` with the Go of the `toolchain` line of `go.mod`. `ui-audit`: `make ui-audit` with the Node of
+    `webui/.nvmrc`. Not PR gates, because the vulnerability databases change over time and a gate must give a commit
+    the same result every day. `make tag` runs both before every release, so a release never ships unscanned. A
+    private repo that wants to hear of a CVE sooner than weekly can tighten the cron, for more billed minutes.
+  - `fuzz`: `make fuzz`, 10s per fuzz target. Fuzzing is random, so it is no gate; the gate is the committed seed corpus
+    in each package's `testdata/fuzz/`, which `make test` runs. It caches `$(go env GOCACHE)/fuzz` between runs, also
+    after a failing run, so fuzzing resumes instead of restarting from the seeds, and on a failure uploads the new
+    `testdata/fuzz` files as an artifact. A human commits that input with its fix.
 - Every `run:` step of `ci.yml` that runs a check is a make target, with the same pinned tools as a local run, and
   no step uses a tool action (such as golangci-lint-action or gitleaks-action, which needs a paid license for an
   organisation) or an install step of its own, so CI and local cannot drift. Keep it that way: a tool version or a
@@ -71,15 +75,30 @@ stands in for a green `main` while nothing reaches `main` without a PR, so set t
   the image of `container:` or `services:`) with no tag or the `:latest` tag; any other tag, such as `postgres:16`,
   passes, so no image has to be pinned to a digest. None are used today. `make lint-actions` also checks the syntax
   and the `run:` shell with actionlint, so CI checks its own workflows through `make verify`.
-- **Every job sets `timeout-minutes`**, well above its normal run time (`ci.yml` and `release.yml`: 20), so a hung job
+- **Every job sets `timeout-minutes`**, well above its normal run time (`ci.yml`, `release.yml` and the `cache` job of
+  `weekly.yml`: 20; the other `weekly.yml` jobs: 15), so a hung job
   is cut short instead of billing until GitHub's default of 6 hours. Set it on every job you add. No gate checks this;
   reviewers do.
 - **A new push to a PR cancels the PR's `ci` run still going** (`concurrency` in `ci.yml`, one group per PR number,
   `cancel-in-progress: true`), so an outdated run does not bill to its end. Keep untrusted input, such as the branch
   name, out of the group. Never add this to `release.yml`: a cancelled release can stay half published. A workflow
   that does not run on PRs has no outdated PR run to cancel, so it needs none.
-- `ci.yml` caches golangci-lint's analysis (`~/.cache/golangci-lint`) with `actions/cache`, keyed on the pin
-  (`make -s print-GOLANGCI_LINT_VERSION`) and the `go.sum` hash, so a lint run rechecks only what changed.
+- **`main` writes the caches, PRs only restore them.** A PR can read its own caches and those of `main`, so a cache a
+  PR saves helps no other PR. The `cache` job of `weekly.yml` saves the Go build and module caches and golangci-lint's
+  analysis on `main`, weekly and at once after a Go toolchain or dependency bump, also when `make verify` failed.
+  `ci.yml` restores them with `actions/cache/restore` and never saves, so a PR cannot poison what other PRs read. Keep:
+  - One new key per run with a fixed prefix (`go-<os>-<go version>-<run id>`,
+    `golangci-lint-<os>-<linter version>-<run id>`), matched by the prefix (`restore-keys`), so a PR gets the newest entry
+    even when its `go.sum` differs. setup-go's own cache matches the exact `go.sum` only, so it is off
+    (`cache: false`).
+  - The same `path` list, in the same order, in the save and the restore. It is part of a cache's identity.
+  - The restore before `make tools`, which downloads modules: unpacking over those read-only files fails.
+  - No restore in the `cache` job. Go never trims the module cache, so old modules would pile up.
+  - No npm cache: the install takes seconds.
+  - A golangci-lint bump does not start `weekly.yml`, so PRs run without the lint cache until its next run. Start it by
+    hand (`workflow_dispatch` on `main`) to fill the caches sooner, and once after you copy the repo.
+  - GitHub evicts a cache nobody read for 7 days, so after a quiet week a PR may run with cold caches, and the fuzz job
+    may restart from the committed corpus. Neither is a failure.
 - When the repo grows a second component (a desktop app, a website), add its checks to `make verify`
   ([quality-gates.md](quality-gates.md) → "Adding, changing or dropping a gate").
 - **A job that must run after the release goes inside `release.yml`** with `needs:`. goreleaser publishes with

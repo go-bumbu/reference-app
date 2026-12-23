@@ -118,5 +118,5 @@ host module (aether: `webui/src/lib/host/`), and pin that rule with a test that 
 
 Remove `webui/` and `app/spa/`, the `UI` field and `attachUI` from the router, `package-ui` from `build` and
 `run-ui`, the `ui-*` gates from `CHECK_TARGETS` and `VERIFY_TARGETS`, the npm half of `license-check`, `ui-audit`
-from `make tag` and its job from `vuln.yml`, the `make ui-prepare` step of `ci.yml`, `make package-ui` from
-`release.yml`, and the spa archive from `.goreleaser.yaml`.
+from `make tag` and its job from `weekly.yml`, the `make ui-prepare` step of `ci.yml` and of `weekly.yml`'s `cache` job,
+`make package-ui` from `release.yml`, and the spa archive from `.goreleaser.yaml`.

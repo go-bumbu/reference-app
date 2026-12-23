@@ -1,8 +1,8 @@
 # The PR gate: one job that runs `make verify`, the same target a local run uses, so CI and local cannot drift and a
 # check added to verify reaches CI without a workflow change. verify runs every check and reports every failure, so
 # one job loses nothing to a job per check. Shows up on a PR as `ci / verify`.
-# PRs only: main is reached by merging a PR that already passed it, so a merge does not rerun it; `make tag` runs
-# `make verify` locally on the commit it tags.
+# PRs only: main is reached by merging a PR that already passed it, so a merge does not rerun it; weekly.yml runs
+# `make verify` on main once a week and after a Go dependency bump, and `make tag` runs it locally on the commit it tags.
 # Every run: step that runs a check is a make target, so the tool versions come from one place: the
 # Makefile, tools/go.mod, go.mod and webui/.nvmrc. No tool action and no install step of its own. Two other steps run
 # no check: one reads the golangci-lint pin through make (`make -s print-GOLANGCI_LINT_VERSION`) for the analysis
@@ -35,44 +35,54 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # make test runs with -race, which needs cgo and gcc: ubuntu-latest has both.
+      # make test runs with -race, which needs cgo and gcc: ubuntu-latest has both. No setup-go cache: it
+      # matches the exact go.sum only, and would save one per PR. The restore steps below replace it.
       - name: Setup Go
+        id: go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          cache-dependency-path: |
-            go.sum
-            tools/go.sum
+          cache: false
 
+      # No npm cache: a cold install takes a few seconds, so a cache saves nothing.
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version-file: webui/.nvmrc
-          cache: 'npm'
-          cache-dependency-path: webui/package-lock.json
+          package-manager-cache: false
+
+      - name: Read the golangci-lint version
+        id: golangci-lint
+        run: echo "version=$(make -s print-GOLANGCI_LINT_VERSION)" >> "$GITHUB_OUTPUT"
+
+      # Restore only. A PR reads its own caches and those of main, and only the cache job of weekly.yml writes them, on
+      # main: a cache a PR saved would help no other PR, and one PR cannot poison what another reads.
+      # The key never matches as a whole (it holds this run's id); restore-keys picks main's newest entry by its prefix,
+      # even when the PR's go.sum differs: what did not change is still valid. A new Go or linter version finds none and
+      # runs cold. `cache-hit` is false on a prefix match: read the step's log to see the hit.
+      # Keep prefix and path in step with weekly.yml: the path list, its order included, is part of a cache's identity.
+      # Before make tools, which downloads modules: unpacking the cache over those read-only files fails.
+      - name: Restore the Go build and module caches
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.run_id }}
+          restore-keys: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
+
+      - name: Restore the golangci-lint analysis
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/golangci-lint
+          key: golangci-lint-${{ runner.os }}-${{ steps.golangci-lint.outputs.version }}-${{ github.run_id }}
+          restore-keys: golangci-lint-${{ runner.os }}-${{ steps.golangci-lint.outputs.version }}-
 
       - name: Download pinned tools
         run: make tools
 
       - name: Install web UI dependencies
         run: make ui-prepare
-
-      - name: Read the golangci-lint version
-        id: golangci-lint
-        run: echo "version=$(make -s print-GOLANGCI_LINT_VERSION)" >> "$GITHUB_OUTPUT"
-
-      # golangci-lint's analysis cache, one entry per linter version and go.sum. New dependencies restore the latest
-      # entry of the same linter version, whose results for unchanged packages still apply; a new version starts empty.
-      # This cache and the Go and npm caches of setup-go and setup-node are scoped to the PR: a PR run reads its own
-      # PR's caches and those of the base branch, and this workflow never runs on main to fill the latter. It stays
-      # pull_request only all the same, so every check runs once (a merge to main is not rechecked): a new PR starts
-      # with cold caches, and reruns of the same PR hit them.
-      - name: Cache the golangci-lint analysis
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/golangci-lint
-          key: golangci-lint-${{ runner.os }}-${{ steps.golangci-lint.outputs.version }}-${{ hashFiles('go.sum') }}
-          restore-keys: golangci-lint-${{ runner.os }}-${{ steps.golangci-lint.outputs.version }}-
 
       # Turns the `file:line:col: message (linter)` lines make lint prints inside make verify into inline PR
       # annotations.
