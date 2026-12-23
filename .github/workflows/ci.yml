@@ -4,9 +4,9 @@
 # PRs only: main is reached by merging a PR that already passed it, so a merge does not rerun it; weekly.yml runs
 # `make verify` on main once a week and after a Go dependency bump, and `make tag` runs it locally on the commit it tags.
 # Every run: step that runs a check is a make target, so the tool versions come from one place: the
-# Makefile, tools/go.mod, go.mod and webui/.nvmrc. No tool action and no install step of its own. Two other steps run
+# Makefile, tools/go.mod, go.mod and webui/.nvmrc. No tool action and no install step of its own. Three other steps run
 # no check: one reads the golangci-lint pin through make (`make -s print-GOLANGCI_LINT_VERSION`) for the analysis
-# cache key, and one registers a problem matcher, which runs nothing.
+# cache key, one marks the restored Go build cache as used, and one registers a problem matcher, which runs nothing.
 name: ci
 
 on:
@@ -63,6 +63,7 @@ jobs:
       # Keep prefix and path in step with weekly.yml: the path list, its order included, is part of a cache's identity.
       # Before make tools, which downloads modules: unpacking the cache over those read-only files fails.
       - name: Restore the Go build and module caches
+        id: go-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -70,6 +71,13 @@ jobs:
             ~/go/pkg/mod
           key: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-${{ github.run_id }}
           restore-keys: go-${{ runner.os }}-${{ steps.go.outputs.go-version }}-
+
+      # Go deletes build cache entries unused for 5 days, judged by their file times, and a restore keeps the times of
+      # the weekly run: late in the week Go would drop most of the cache before the tests use it, though the restore
+      # logged a hit. New file times make the entries count as just used.
+      - name: Mark the restored build cache as used
+        if: ${{ steps.go-cache.outputs.cache-matched-key != '' }}
+        run: find ~/.cache/go-build -exec touch {} +
 
       - name: Restore the golangci-lint analysis
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

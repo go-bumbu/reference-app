@@ -120,10 +120,10 @@ merges into), which needs the checkout's whole history (`fetch-depth: 0`).
 `BASE=main`. Locally, `make tag` runs `make verify`, `make vuln` and `make ui-audit` on the commit it tags, before it creates the tag
 ([releasing.md](releasing.md)), and you run the shorter `make check` by hand while you work. Every CI `run:` step that runs
 a check is a make target, with no tool action and no install step of its own, so CI runs exactly the local checks with
-the pins of the `Makefile`, `tools/go.mod` and `webui/.nvmrc`. Two steps that are not make targets run no check. One
+the pins of the `Makefile`, `tools/go.mod` and `webui/.nvmrc`. Three steps that are not make targets run no check. One
 reads a pin through make: it echoes `make -s print-GOLANGCI_LINT_VERSION` into `GITHUB_OUTPUT` for the cache key
-below. The other runs nothing: it registers `.github/golangci-lint-matcher.json`, which turns the issues `make lint`
-prints into inline PR annotations. A
+below. One touches the restored Go build cache (below). The last runs nothing: it registers
+`.github/golangci-lint-matcher.json`, which turns the issues `make lint` prints into inline PR annotations. A
 target added to `verify` reaches CI without a workflow change; never add a CI-only check. CI does not run the
 benchmarks, `make package-ui` or Postgres (`make test-alldbs` stays local, known debt).
 
@@ -139,8 +139,9 @@ run is reported by GitHub's default notification, and opens no issue.
 (`~/.cache/golangci-lint`; key `golangci-lint-<os>-<linter version>-<run id>`). It starts cold, so old modules do not pile
 up, and saves also after a failing verify, but only on `main` and only when verify ran. `ci.yml` restores the newest entry
 by the key's prefix, even when the PR's `go.sum` differs, and never saves, so a PR cannot poison what other PRs read. It
-restores before `make tools`, since unpacking over downloaded modules fails. Keep the prefixes and the `path` lists of
-both workflows the same, in the same order, or the restore never hits. A golangci-lint bump leaves PRs without the lint
+restores before `make tools`, since unpacking over downloaded modules fails. It then touches the files of
+`~/.cache/go-build`: Go deletes entries unused for 5 days, and a restored file keeps its saved time.
+Keep the prefixes and the `path` lists of both workflows the same, in the same order, or the restore never hits. A golangci-lint bump leaves PRs without the lint
 cache until the next `weekly` run, and GitHub evicts a cache nobody read for 7 days: a PR then runs cold, which is no
 failure. npm is not cached, and `release.yml` uses no cache at all.
 

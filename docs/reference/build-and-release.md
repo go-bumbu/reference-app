@@ -63,10 +63,10 @@ stands in for a green `main` while nothing reaches `main` without a PR, so set t
 - Every `run:` step of `ci.yml` that runs a check is a make target, with the same pinned tools as a local run, and
   no step uses a tool action (such as golangci-lint-action or gitleaks-action, which needs a paid license for an
   organisation) or an install step of its own, so CI and local cannot drift. Keep it that way: a tool version or a
-  CI-only check written into a workflow drifts from the local one. Two steps that are not make targets run no check.
+  CI-only check written into a workflow drifts from the local one. Three steps that are not make targets run no check.
   One reads a pin through make: it echoes `make -s print-GOLANGCI_LINT_VERSION` into `GITHUB_OUTPUT` for the
-  analysis cache key below. The other runs nothing: it registers the problem matcher
-  `.github/golangci-lint-matcher.json` (`echo "::add-matcher::…"`) before `make verify`, so the
+  analysis cache key below. One touches the restored Go build cache (below). The last runs nothing: it registers
+  the problem matcher `.github/golangci-lint-matcher.json` (`echo "::add-matcher::…"`) before `make verify`, so the
   `file:line:col: message (linter)` lines of `make lint` show as inline PR annotations.
 - Every workflow pins each action `uses:` to a full commit SHA with its version in a comment (take the SHA from the
   action's own tag) and checks out with `persist-credentials: false`. `make lint-actions` enforces the SHA pin with
@@ -93,6 +93,8 @@ stands in for a green `main` while nothing reaches `main` without a PR, so set t
     (`cache: false`).
   - The same `path` list, in the same order, in the save and the restore. It is part of a cache's identity.
   - The restore before `make tools`, which downloads modules: unpacking over those read-only files fails.
+  - The touch of `~/.cache/go-build` after the restore. Go deletes entries unused for 5 days, and a restored file keeps
+    its saved time, so late in the week Go would drop most of the cache.
   - No restore in the `cache` job. Go never trims the module cache, so old modules would pile up.
   - No npm cache: the install takes seconds.
   - A golangci-lint bump does not start `weekly.yml`, so PRs run without the lint cache until its next run. Start it by
