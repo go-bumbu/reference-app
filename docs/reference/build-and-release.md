@@ -183,7 +183,9 @@ Options for the checks:
   per run, and CI waits while yours is off. The template uses `ubuntu-latest`, which has the cgo and gcc that `-race`
   needs; on your own machine you maintain them. If it keeps its disk between runs, delete the same four cache steps of
   `ci.yml` as above: the Go caches are already there, and unpacking over the read-only files of `~/go/pkg/mod` fails.
-  Never use one on a repo that may take PRs from forks: a PR runs its own code on your machine.
+  Then also drop the `cache` job of `weekly.yml` (see the option above), or keep it without its two save steps, only as
+  the weekly check of `main`. Never use a self-hosted runner on a repo that may take PRs from forks: a PR runs its own
+  code on your machine.
 
 Keep these when you add checks or workflows:
 
