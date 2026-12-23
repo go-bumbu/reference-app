@@ -15,6 +15,13 @@ on:
 permissions:
   contents: read
 
+# A new push to a PR cancels the PR's run still going: its result is outdated, and both would bill. The group is the PR
+# number, never untrusted input such as the branch name. Never copy this to release.yml: a cancelled release can stay
+# half published. A workflow that does not run on PRs has no outdated PR run to cancel, so it needs none.
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
 jobs:
   verify:
     runs-on: ubuntu-latest

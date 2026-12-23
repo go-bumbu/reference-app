@@ -61,6 +61,8 @@ Raise the `toolchain` line (`go mod edit -toolchain=go1.x.y`) to ship a standard
 - **Every job sets `timeout-minutes`**, here 20 for each job, so a hung job does not hold a runner for GitHub's default
   of 6 hours. Set it on every job you add, well above its normal run time: a release cut halfway can stay half
   published. No gate checks this; reviewers do.
+- **A release run is never cancelled by a newer one**: `ci.yml` cancels a PR's outdated run with `concurrency` and
+  `cancel-in-progress`; never add that here, since a cancelled release can stay half published.
 
 ## Debian package (`zarf/packaging/`)
 

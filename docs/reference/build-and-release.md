@@ -74,6 +74,10 @@ stands in for a green `main` while nothing reaches `main` without a PR, so set t
 - **Every job sets `timeout-minutes`**, well above its normal run time (`ci.yml` and `release.yml`: 20), so a hung job
   is cut short instead of billing until GitHub's default of 6 hours. Set it on every job you add. No gate checks this;
   reviewers do.
+- **A new push to a PR cancels the PR's `ci` run still going** (`concurrency` in `ci.yml`, one group per PR number,
+  `cancel-in-progress: true`), so an outdated run does not bill to its end. Keep untrusted input, such as the branch
+  name, out of the group. Never add this to `release.yml`: a cancelled release can stay half published. A workflow
+  that does not run on PRs has no outdated PR run to cancel, so it needs none.
 - `ci.yml` caches golangci-lint's analysis (`~/.cache/golangci-lint`) with `actions/cache`, keyed on the pin
   (`make -s print-GOLANGCI_LINT_VERSION`) and the `go.sum` hash, so a lint run rechecks only what changed.
 - When the repo grows a second component (a desktop app, a website), add its checks to `make verify`
