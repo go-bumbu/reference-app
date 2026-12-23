@@ -71,6 +71,9 @@ stands in for a green `main` while nothing reaches `main` without a PR, so set t
   the image of `container:` or `services:`) with no tag or the `:latest` tag; any other tag, such as `postgres:16`,
   passes, so no image has to be pinned to a digest. None are used today. `make lint-actions` also checks the syntax
   and the `run:` shell with actionlint, so CI checks its own workflows through `make verify`.
+- **Every job sets `timeout-minutes`**, well above its normal run time (`ci.yml` and `release.yml`: 20), so a hung job
+  is cut short instead of billing until GitHub's default of 6 hours. Set it on every job you add. No gate checks this;
+  reviewers do.
 - `ci.yml` caches golangci-lint's analysis (`~/.cache/golangci-lint`) with `actions/cache`, keyed on the pin
   (`make -s print-GOLANGCI_LINT_VERSION`) and the `go.sum` hash, so a lint run rechecks only what changed.
 - When the repo grows a second component (a desktop app, a website), add its checks to `make verify`

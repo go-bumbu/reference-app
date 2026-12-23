@@ -58,6 +58,9 @@ Raise the `toolchain` line (`go mod edit -toolchain=go1.x.y`) to ship a standard
   `make lint-actions` (zizmor) fails on a setup-go or setup-node cache here, and, while the workflow has more than
   one job, on write permissions the jobs inherit from the workflow level. It does not check which writes each job
   grants itself; reviewers check those.
+- **Every job sets `timeout-minutes`**, here 20 for each job, so a hung job does not hold a runner for GitHub's default
+  of 6 hours. Set it on every job you add, well above its normal run time: a release cut halfway can stay half
+  published. No gate checks this; reviewers do.
 
 ## Debian package (`zarf/packaging/`)
 

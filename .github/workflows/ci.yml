@@ -18,6 +18,9 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    # A run takes about 5 minutes with cold caches; a hung run is cut short instead of holding a runner for the
+    # default 6 hours.
+    timeout-minutes: 20
     steps:
       # The whole history: make secrets-range scans the commits of the PR, which a shallow clone does not have.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
