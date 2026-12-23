@@ -9,9 +9,10 @@ the gates a change must pass first are in [testing.md](testing.md).
   (optionally `-rc.1`), you are on `main` (`check-branch`), the tree is clean (`check-git-clean`:
   `git status --porcelain` is empty, so untracked files block a tag too; it lists the dirty files), then
   **`make verify`** runs in full. The `ci` workflow ran `make verify` on every PR that built this `main` (not on
-  the merge or on tags; the `weekly` workflow runs it on `main` once a week); `make tag` runs it once more on the exact commit it tags, which needs the local setup of
-  `verify` (`make ui-prepare` once). It tags the commit HEAD was when `make tag` started, not a commit made while
-  verify ran. Then **`make vuln`** (govulncheck) runs on it: a known vulnerability in code the module reaches, in a
+  the merge or on tags; the `weekly` workflow runs it on `main` once a week and after a Go dependency bump);
+  `make tag` runs it once more on the exact commit it tags, which needs the local setup of `verify`
+  (`make ui-prepare` once). It tags the commit HEAD was when `make tag` started, not a commit made while verify ran.
+  Then **`make vuln`** (govulncheck) runs on it: a known vulnerability in code the module reaches, in a
   module or in the standard library of the Go of the `toolchain` line of `go.mod` (of its `go` line when `go.mod` has
   no `toolchain` line), stops the tag. That is the Go `release.yml` builds with, unless it is a `go` line without a
   patch number (see below), and `make vuln` runs that Go whatever Go you have installed, once per platform the

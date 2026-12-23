@@ -78,7 +78,7 @@ jobs:
 
       # Both saves run after a failing verify too: what it compiled and analysed is still valid. Not when a setup step
       # failed and verify never ran: that would store a thin cache, which every PR would then restore as the newest. And
-      # on main only: a run by hand on another branch tests the workflow without writing a cache.
+      # on main only: a run by hand on another branch tests this job without writing its caches.
       # The key is new on every run, since a cache entry is never overwritten; ci.yml restores the newest entry by the
       # prefix. Keep prefix and path in step with ci.yml: the path list, its order included, is part of a cache's
       # identity, and a restore with another list never hits.
@@ -124,7 +124,7 @@ jobs:
         run: make vuln
 
   ui-audit:
-    # Not on a push: that one changed Go modules, not npm packages.
+    # Not on a push: a change of Go modules starts that run, and npm packages wait for the schedule.
     if: github.event_name != 'push'
     runs-on: ubuntu-latest
     # As in the vuln job: a hung run is cut short.

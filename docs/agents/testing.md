@@ -112,7 +112,7 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
 ## CI vs local
 
 CI (`.github/workflows/ci.yml`, the `ci / verify` check) runs on every PR, and only on PRs (a merge to `main` is
-not re-checked; it already passed as a PR). `weekly.yml` runs `make verify` on `main` weekly (see below). A new push to a PR cancels the PR's run still going. CI's one job sets up Go (`go-version-file: go.mod`, which installs the Go of its `toolchain` line) and Node
+not re-checked; it already passed as a PR). `weekly.yml` runs `make verify` on `main` weekly and after a Go dependency bump (see below). A new push to a PR cancels the PR's run still going. CI's one job sets up Go (`go-version-file: go.mod`, which installs the Go of its `toolchain` line) and Node
 (`node-version-file: webui/.nvmrc`), then runs `make tools`, `make ui-prepare`, `make verify` and, also after a
 failing verify, `make secrets-range BASE=HEAD^1` (HEAD is the PR's merge commit, HEAD^1 the base branch tip it
 merges into), which needs the checkout's whole history (`fetch-depth: 0`).
