@@ -174,8 +174,8 @@ VULN_PLATFORMS := linux/amd64 linux/arm64 windows/amd64 darwin/amd64 darwin/arm6
 # patterns". govulncheck itself is built once for the host (`go tool -n` prints the binary's path): GOOS set for
 # `go tool` would build a binary for the target, which the host cannot run. Every platform is scanned, then the target
 # fails naming each one that failed. Not part of verify: the database changes over time, so the same commit can pass
-# today and fail tomorrow. .github/workflows/vuln.yml runs it daily, and make tag runs it before it changes any tag. It
-# needs the network to read the database.
+# today and fail tomorrow. .github/workflows/weekly.yml runs it weekly and after a Go dependency bump on main, and make
+# tag runs it before it changes any tag. It needs the network to read the database.
 .PHONY: vuln
 vuln: ## report vulnerabilities the code reaches with govulncheck, per release platform, on go.mod's Go (not in verify)
 	@mod_json=$$(go mod edit -json) || exit 1; \
@@ -319,8 +319,8 @@ ui-coverage: ## run the web UI unit tests and gate on the coverage thresholds of
 	@cd webui && npm run -s test:coverage
 
 # npm audit of the dependencies the release ships (--omit=dev), failing at high severity. The advisory database changes
-# over time, so the same commit can pass today and fail tomorrow: not in verify, but run daily by
-# .github/workflows/vuln.yml and by make tag before it changes any tag, like make vuln for the Go side.
+# over time, so the same commit can pass today and fail tomorrow: not in verify, but run weekly by
+# .github/workflows/weekly.yml and by make tag before it changes any tag, like make vuln for the Go side.
 ui-audit: ## report known vulnerabilities of the web UI's production npm dependencies with npm audit (not in verify)
 	@cd webui && npm audit --omit=dev --audit-level=high
 	@echo "✅ npm audit found no high or critical vulnerabilities"

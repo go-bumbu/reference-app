@@ -15,6 +15,10 @@ jobs:
   linux:
     name: linux + windows
     runs-on: ubuntu-latest
+    # One job takes about 1 to 5 minutes; a hung run is cut short instead of
+    # holding a runner for the default 6 hours. Keep the limit well above the
+    # real time: a release cut halfway can stay half published.
+    timeout-minutes: 20
     permissions:
       contents: write   # create the GitHub release
       packages: write   # push the container image to ghcr.io
@@ -87,6 +91,9 @@ jobs:
     name: macos
     needs: linux
     runs-on: macos-latest
+    # As in the linux job: a hung run is cut short instead of holding a runner,
+    # here a macOS one at about 10 times the price, for the default 6 hours.
+    timeout-minutes: 20
     permissions:
       contents: write   # append the macOS archives to the release
     env:

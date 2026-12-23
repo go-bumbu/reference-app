@@ -8,25 +8,26 @@ the gates a change must pass first are in [testing.md](testing.md).
 - `make tag` runs its checks one after the other and stops at the first that fails: the version looks like `v1.2.3`
   (optionally `-rc.1`), you are on `main` (`check-branch`), the tree is clean (`check-git-clean`:
   `git status --porcelain` is empty, so untracked files block a tag too; it lists the dirty files), then
-  **`make verify`** runs in full. The `ci` workflow ran `make verify` on every PR that built this `main` (on PRs only,
-  not on `main` or tags); `make tag` runs it once more on the exact commit it tags, which needs the local setup of
-  `verify` (`make ui-prepare` once). It tags the commit HEAD was when `make tag` started, not a commit made while
-  verify ran. Then **`make vuln`** (govulncheck) runs on it: a known vulnerability in code the module reaches, in a
-  module or in the standard library of the Go of the `toolchain` line of `go.mod` (of its `go` line when `go.mod` has
-  no `toolchain` line), stops the tag. That is the Go `release.yml` builds with, unless it is a `go` line without a
-  patch number (see below), and `make vuln` runs that Go whatever Go you have installed, once per platform the
-  release ships (`VULN_PLATFORMS` in the `Makefile`: linux/amd64, linux/arm64, windows/amd64, darwin/amd64,
-  darwin/arm64), so the scan covers what the release ships. Keep `VULN_PLATFORMS` in sync with the builds of both
-  `.goreleaser*.yaml` files when you add or drop a platform. It is not in `verify`, whose result must not change
-  with the day's vulnerability database, and runs before any tag is deleted or created, so a new CVE never leaves
-  the old tag deleted. It needs the network, as the push does; there is no switch to skip it: upgrade to the fixed
-  version it names. The `fuzz` workflow runs on a schedule and on demand and is no release gate
-  ([testing.md](testing.md), Fuzzing); the daily `vuln` workflow runs `make vuln` between releases. After `make
-  vuln`, **`make ui-audit`** (`npm audit --omit=dev --audit-level=high`) stops the tag on a high or critical advisory
-  for an npm package the UI ships; it is outside `verify` for the same reason, and the `ui-audit` job of the `vuln`
-  workflow runs it daily. `make tag` deletes and re-pushes an existing tag of the same name — never re-tag a version that has been published. Deleting
-  a tag that does not exist is not an error, but `make tag` fails when the final push fails (network, auth, a
-  protected tag): the remote tag may already be deleted by then, so fix the cause and run it again.
+  **`make verify`** runs in full. The `ci` workflow ran `make verify` on every PR that built this `main` (not on the
+  merge or on tags; the `weekly` workflow runs it on `main` once a week and after a Go dependency bump); `make tag` runs
+  it once more on the exact commit it tags, which needs the local setup of `verify` (`make ui-prepare` once). It tags
+  the commit HEAD was when `make tag` started, not a commit made while verify ran. Then **`make vuln`** (govulncheck)
+  runs on it: a known vulnerability in code the module reaches, in a module or in the standard library of the Go of the
+  `toolchain` line of `go.mod` (of its `go` line when `go.mod` has no `toolchain` line), stops the tag. That is the Go
+  `release.yml` builds with, unless it is a `go` line without a patch number (see below), and `make vuln` runs that Go
+  whatever Go you have installed, once per platform the release ships (`VULN_PLATFORMS` in the `Makefile`: linux/amd64,
+  linux/arm64, windows/amd64, darwin/amd64, darwin/arm64), so the scan covers what the release ships. Keep
+  `VULN_PLATFORMS` in sync with the builds of both `.goreleaser*.yaml` files when you add or drop a platform. It is not
+  in `verify`, whose result must not change with the day's vulnerability database, and runs before any tag is deleted or
+  created, so a new CVE never leaves the old tag deleted. It needs the network, as the push does; there is no switch to
+  skip it: upgrade to the fixed version it names. The `fuzz` job of the `weekly` workflow is no release gate
+  ([testing.md](testing.md), Fuzzing); its `vuln` job runs `make vuln` between releases, weekly and after a Go
+  dependency bump. After `make vuln`, **`make ui-audit`** (`npm audit --omit=dev --audit-level=high`) stops the tag on a
+  high or critical advisory for an npm package the UI ships; it is outside `verify` for the same reason, and the
+  `ui-audit` job of the `weekly` workflow runs it between releases. `make tag` deletes and re-pushes an existing tag of
+  the same name — never re-tag a version that has been published. Deleting a tag that does not exist is not an error,
+  but `make tag` fails when the final push fails (network, auth, a protected tag): the remote tag may already be deleted
+  by then, so fix the cause and run it again.
 - Never tag or push on your own; releasing is the maintainer's call.
 
 ## What the tag publishes (`.github/workflows/release.yml`)
@@ -47,7 +48,8 @@ Raise the `toolchain` line (`go mod edit -toolchain=go1.x.y`) to ship a standard
 
 - **Pure Go, `CGO_ENABLED=0` everywhere**: static binaries with no glibc floor, cross-compiled from any host. Adding
   a CGO dependency breaks this; pick a pure-Go alternative (as with `gormdb/sqlite`, not `gormdb/sqlitecgo`).
-- **GOAMD64 v1 and v3 only**: v1 runs on any x86-64 CPU; v4 would not start on CPUs without AVX-512.
+- **GOAMD64 v1 and v3 on Linux and Windows, v2 and v3 on macOS**: v1 runs on any x86-64 CPU; v4 would not start on
+  CPUs without AVX-512.
 - **Build metadata** goes in through `-ldflags -X .../app/metainfo.{Version,BuildTime,ShaVer}`; keep the import path
   in both goreleaser configs in step with the module path.
 - **The embedded UI is whatever `app/spa/files/ui` holds at build time**, so every release path keeps the
@@ -58,6 +60,11 @@ Raise the `toolchain` line (`go mod edit -toolchain=go1.x.y`) to ship a standard
   `make lint-actions` (zizmor) fails on a setup-go or setup-node cache here, and, while the workflow has more than
   one job, on write permissions the jobs inherit from the workflow level. It does not check which writes each job
   grants itself; reviewers check those.
+- **Every job sets `timeout-minutes`**, here 20 for each job, so a hung job does not hold a runner for GitHub's default
+  of 6 hours. Set it on every job you add, well above its normal run time: a release cut halfway can stay half
+  published. No gate checks this; reviewers do.
+- **A release run is never cancelled by a newer one**: `ci.yml` cancels a PR's outdated run with `concurrency` and
+  `cancel-in-progress`; never add that here, since a cancelled release can stay half published.
 
 ## Debian package (`zarf/packaging/`)
 

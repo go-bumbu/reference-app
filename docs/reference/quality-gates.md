@@ -4,7 +4,7 @@ How a new app proves a change is good before it merges or ships. Copy the `Makef
 `.golangci.yaml`, `.spectral.yaml`, `_typos.toml`, `.gitleaks.toml`, `.gitleaks-worktree.toml`, `.testcoverage.yml`,
 `zarf/allowedLicenses.json`, `webui/eslint.config.js`, `webui/.prettierrc.json`,
 `webui/tsconfig.json`, `webui/vitest.config.ts`, `webui/scripts/license-check.mjs`, `webui/Makefile`, the scripts of
-`webui/package.json` (they set the flags of the UI gates), `.github/workflows/{ci,fuzz,vuln}.yml` and
+`webui/package.json` (they set the flags of the UI gates), `.github/workflows/{ci,weekly}.yml` and
 `.github/golangci-lint-matcher.json`, and give your `go.mod` a `toolchain` line (`go mod edit -toolchain=go1.x.y`).
 Then apply the renames in [README.md](README.md). Background, with the full detail of every gate:
 [../agents/testing.md](../agents/testing.md). How a green `verify` becomes a release: [build-and-release.md](build-and-release.md).
@@ -18,7 +18,8 @@ A gate is a make target. The same target runs on a laptop, in CI and in `make ta
 | While you work | `make check`, by hand (no git hook runs it) | the fast gates: tidy-check, lint, test, ui-lint, ui-fmt-check, ui-type-check, ui-test |
 | Every PR | `make verify`, then `make secrets-range BASE=HEAD^1` (`ci.yml`, the `ci / verify` check) | every deterministic gate, plus a secret scan of each commit of the PR |
 | Every tag | `make verify`, `make vuln`, `make ui-audit` (`make tag`, before it creates the tag) | the full set on the exact commit that ships |
-| Daily | `make vuln` and `make ui-audit` (`vuln.yml`); `make fuzz` (`fuzz.yml`) | checks whose result changes over time or is random |
+| Weekly, on `main` | `make vuln`, `make ui-audit`, `make fuzz`, and `make verify` (`weekly.yml`) | checks whose result changes over time or is random; `verify` fills the caches the PRs restore and re-checks `main` |
+| A Go toolchain or dependency bump on `main` | `make verify` and `make vuln` (`weekly.yml`) | rebuild the caches at once, scan the new dependencies |
 | By hand | `make test-alldbs` (after a store or migration change), `make fuzz`, `make benchmark` | checks that need docker or take long |
 
 **Before calling work done, run `make verify`.** Run `make test-alldbs` too when a store or migration changed.
@@ -31,7 +32,7 @@ A gate is a make target. The same target runs on a laptop, in CI and in `make ta
 | `make lint` | correctness, idioms, complexity, doc comments, layering (`depguard`), security (`gosec`) and formatting of the Go code | `.golangci.yaml`; pin `GOLANGCI_LINT_VERSION` |
 | `make test` | behaviour: Go tests with `-race` (needs cgo and a C compiler) and `-shuffle` on a fixed seed; also the contract tests (spec ⇄ routes) and the fuzz seed corpus | the tests; `TEST_SHUFFLE` (`on` for a random order) |
 | `make test-alldbs` | the module tests on Postgres too, through testdbs (needs docker; by hand, not in `verify`) | — |
-| `make fuzz` | explores beyond the seed corpus, `FUZZTIME` (10s) per target; random, so not a gate (daily `fuzz.yml`) | `FUZZTIME` |
+| `make fuzz` | explores beyond the seed corpus, `FUZZTIME` (10s) per target; random, so not a gate (weekly, `weekly.yml`) | `FUZZTIME` |
 | `make coverage` | test depth: per-package and total coverage of `internal/` and `libs/`, on the profile of `make test` | `.testcoverage.yml` |
 | **Dependencies and supply chain** | | |
 | `make mod-verify` | the module cache matches `go.sum` | — |
@@ -142,7 +143,7 @@ npm packages against the same lists, plus the npm-only `npmOverrides` for a pack
 - **Keep `verify` deterministic.** A check that depends on the network state or on chance goes on a schedule and in
   `make tag`, not in `verify`.
 - **Fuzz the parsers of untrusted input.** Give each one a fuzz target with seeds. `make test` runs the seed corpus
-  as a gate, and a failing input from `fuzz.yml` gets committed to `testdata/fuzz/` with its fix.
+  as a gate, and a failing input from `weekly.yml` gets committed to `testdata/fuzz/` with its fix.
 - **Protect `main`** and require the `ci / verify` check, so nothing reaches `main` without the gates
   ([build-and-release.md](build-and-release.md) → "CI and release process").
 
@@ -164,5 +165,6 @@ npm packages against the same lists, plus the npm-only `npmOverrides` for a pack
 
 - `make verify` passes on a fresh clone after `make tools` and `make ui-prepare`.
 - A PR shows the `ci / verify` check, and `main` requires it.
-- `vuln.yml` and `fuzz.yml` ran once green from `workflow_dispatch`.
+- `weekly.yml` ran once green from `workflow_dispatch` on `main`, all four jobs. That run also saves the first caches the
+  PRs restore.
 - `make vuln` and `make ui-audit` pass, so the first `make tag` will not stop on them.

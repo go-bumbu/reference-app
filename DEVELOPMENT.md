@@ -33,7 +33,7 @@ make lint-actions   # actionlint and zizmor on the GitHub workflows of .github/w
 make spell          # typos on docs and code (allowed words in _typos.toml)
 make secrets        # gitleaks on the working tree, untracked files included (config in .gitleaks-worktree.toml)
 make secrets-range BASE=main  # gitleaks on the commits BASE..HEAD, as CI does with BASE=HEAD^1 on the PR merge commit (strict .gitleaks.toml)
-make vuln           # govulncheck per release platform, on go.mod's Go (not in verify; daily in CI, and in make tag)
+make vuln           # govulncheck per release platform, on go.mod's Go (not in verify; weekly in CI, and in make tag)
 make tools          # download the pinned tools into bin/
 make spec-lint      # lint the OpenAPI spec with spectral
 make ui-lint        # web UI ESLint
@@ -41,7 +41,7 @@ make ui-fmt-check   # web UI Prettier check (make -C webui fmt fixes it)
 make ui-type-check  # web UI type check (vue-tsc)
 make ui-test        # web UI unit tests
 make ui-coverage    # web UI unit tests with the coverage floor of webui/vitest.config.ts
-make ui-audit       # npm audit of the web UI's production dependencies (not in verify; daily in CI, and in make tag)
+make ui-audit       # npm audit of the web UI's production dependencies (not in verify; weekly in CI, and in make tag)
 make ui-build       # web UI production build into webui/dist (run make ui-prepare once first)
 make check          # the fast gates: tidy-check, lint (formatting included), tests with -race, the UI lint, format, type and test gates
 make verify         # the full check: tests, license check, lint, secret scan, coverage gates, spec lint, UI lint, format and type checks, UI build
@@ -50,11 +50,12 @@ make verify         # the full check: tests, license check, lint, secret scan, c
 Run `make check` while you work: it runs `tidy-check`, `lint`, `make test` and the fast UI gates (`ui-lint`,
 `ui-fmt-check`, `ui-type-check`, `ui-test`), the gates that catch most failures. The UI gates need `make ui-prepare`
 once.
-Run `make verify` before opening a PR. It runs every check and fails at the end if any failed, so one run
-reports all of them. CI runs the same `make verify` on every PR, and only on PRs (the `ci` workflow: `make tools`,
-`make ui-prepare`, `make verify`, then `make secrets-range BASE=HEAD^1`, the commits of the PR's merge commit that the
-base branch does not have, so a secret added and removed again inside the branch fails too), so it runs exactly the local checks; it does not run Postgres. See
-[docs/agents/testing.md](docs/agents/testing.md).
+Run `make verify` before opening a PR. It runs every check and fails at the end if any failed, so one run reports all of
+them. CI runs the same `make verify` on every PR (the `ci` workflow: `make tools`, `make ui-prepare`, `make verify`,
+then `make secrets-range BASE=HEAD^1`, the commits of the PR's merge commit that the base branch does not have, so a
+secret added and removed again inside the branch fails too), so it runs exactly the local checks; it does not run
+Postgres. A merge to `main` is not re-checked; the `weekly` workflow runs `make verify` on `main` once a week and after
+a Go dependency bump, and saves the caches the PRs restore. See [docs/agents/testing.md](docs/agents/testing.md).
 
 ## Tools
 
