@@ -98,34 +98,36 @@ See [architecture.md](architecture.md) for the tiers the layers follow.
   complete: `issues.max-same-issues` and `issues.max-issues-per-linter` are `0` (no limit), and `issues.uniq-by-line`
   is `false`. The defaults hide all but 3 issues with the same text (every formatter issue has the same text), and all
   but one issue per line (a blank import of a sibling module would show `revive`'s issue and hide `depguard`'s).
-- **Fuzzing**: the parsers of untrusted input have fuzz targets: `FuzzParse` (`libs/keyscope`: no panic, errors
-  are `*ParseError`, a grant parses back from its `Scopes`) and `FuzzValidateCron` (`internal/jobs`: no panic, the
+- **Fuzzing**: the parsers of untrusted input have fuzz targets: `FuzzParse` (`libs/keyscope`: no panic, errors are
+  `*ParseError`, a grant parses back from its `Scopes`) and `FuzzValidateCron` (`internal/jobs`: no panic, the
   normalized cron validates again to itself). The deterministic gate is their seed corpus: the `f.Add` seeds plus the
-  committed files in the package's `testdata/fuzz/<FuzzX>/`, which plain `go test` (so `make test`) runs as test
-  cases. `make fuzz` explores beyond the seeds and is random, so it runs in the `fuzz` job of `.github/workflows/weekly.yml`
-  (weekly and on demand), never on PRs. That job caches the corpus it generates (`$(go env GOCACHE)/fuzz`) between
-  runs, also after a failing run (GitHub may evict it before the next weekly run, which then starts from the seeds), and on a failure uploads the new `testdata/fuzz` files as the `fuzz-failing-inputs`
-  artifact. Commit such an input to its package's `testdata/fuzz/<FuzzX>/` together with the fix, so it stays part of
-  the gate. Locally, `go test -fuzz` writes a failing input there itself. Table tests are enough for small helpers;
-  add a fuzz target when a function parses input a client controls.
+  committed files in the package's `testdata/fuzz/<FuzzX>/`, which plain `go test` (so `make test`) runs as test cases.
+  `make fuzz` explores beyond the seeds and is random, so it runs in the `fuzz` job of `.github/workflows/weekly.yml`
+  (weekly and on demand), never on PRs. That job caches the corpus it generates (`$(go env GOCACHE)/fuzz`) between runs,
+  also after a failing run (GitHub may evict it before the next weekly run, which then starts from the seeds), and on a
+  failure uploads the new `testdata/fuzz` files as the `fuzz-failing-inputs` artifact. Commit such an input to its
+  package's `testdata/fuzz/<FuzzX>/` together with the fix, so it stays part of the gate. Locally, `go test -fuzz`
+  writes a failing input there itself. Table tests are enough for small helpers; add a fuzz target when a function
+  parses input a client controls.
 
 ## CI vs local
 
-CI (`.github/workflows/ci.yml`, the `ci / verify` check) runs on every PR, and only on PRs (a merge to `main` is
-not re-checked; it already passed as a PR). `weekly.yml` runs `make verify` on `main` weekly and after a Go dependency bump (see below). A new push to a PR cancels the PR's run still going. CI's one job sets up Go (`go-version-file: go.mod`, which installs the Go of its `toolchain` line) and Node
-(`node-version-file: webui/.nvmrc`), then runs `make tools`, `make ui-prepare`, `make verify` and, also after a
-failing verify, `make secrets-range BASE=HEAD^1` (HEAD is the PR's merge commit, HEAD^1 the base branch tip it
-merges into), which needs the checkout's whole history (`fetch-depth: 0`).
+CI (`.github/workflows/ci.yml`, the `ci / verify` check) runs on every PR, and only on PRs (a merge to `main` is not
+re-checked; it already passed as a PR). `weekly.yml` runs `make verify` on `main` weekly and after a Go dependency bump
+(see below). A new push to a PR cancels the PR's run still going. CI's one job sets up Go (`go-version-file: go.mod`,
+which installs the Go of its `toolchain` line) and Node (`node-version-file: webui/.nvmrc`), then runs `make tools`,
+`make ui-prepare`, `make verify` and, also after a failing verify, `make secrets-range BASE=HEAD^1` (HEAD is the PR's
+merge commit, HEAD^1 the base branch tip it merges into), which needs the checkout's whole history (`fetch-depth: 0`).
 `secrets-range` is the one PR check outside `verify`, since only a PR has a base to compare with; run it locally with
-`BASE=main`. Locally, `make tag` runs `make verify`, `make vuln` and `make ui-audit` on the commit it tags, before it creates the tag
-([releasing.md](releasing.md)), and you run the shorter `make check` by hand while you work. Every CI `run:` step that runs
-a check is a make target, with no tool action and no install step of its own, so CI runs exactly the local checks with
-the pins of the `Makefile`, `tools/go.mod` and `webui/.nvmrc`. Three steps that are not make targets run no check. One
-reads a pin through make: it echoes `make -s print-GOLANGCI_LINT_VERSION` into `GITHUB_OUTPUT` for the cache key
-below. One touches the restored Go build cache (below). The last runs nothing: it registers
-`.github/golangci-lint-matcher.json`, which turns the issues `make lint` prints into inline PR annotations. A
-target added to `verify` reaches CI without a workflow change; never add a CI-only check. CI does not run the
-benchmarks, `make package-ui` or Postgres (`make test-alldbs` stays local, known debt).
+`BASE=main`. Locally, `make tag` runs `make verify`, `make vuln` and `make ui-audit` on the commit it tags, before it
+creates the tag ([releasing.md](releasing.md)), and you run the shorter `make check` by hand while you work. Every CI
+`run:` step that runs a check is a make target, with no tool action and no install step of its own, so CI runs exactly
+the local checks with the pins of the `Makefile`, `tools/go.mod` and `webui/.nvmrc`. Three steps that are not make
+targets run no check. One reads a pin through make: it echoes `make -s print-GOLANGCI_LINT_VERSION` into `GITHUB_OUTPUT`
+for the cache key below. One touches the restored Go build cache (below). The last runs nothing: it registers
+`.github/golangci-lint-matcher.json`, which turns the issues `make lint` prints into inline PR annotations. A target
+added to `verify` reaches CI without a workflow change; never add a CI-only check. CI does not run the benchmarks,
+`make package-ui` or Postgres (`make test-alldbs` stays local, known debt).
 
 `.github/workflows/weekly.yml` runs weekly and on demand, never on PRs, with four jobs and `contents: read`: `cache`
 (`make verify` on `main`, then it saves the caches below), `vuln` (`make vuln`, with the Go of the `toolchain` line of
@@ -136,14 +138,14 @@ run is reported by GitHub's default notification, and opens no issue.
 **Caches: `main` writes, PRs only restore.** A PR reads its own caches and those of `main`, so only a cache saved on
 `main` helps every PR. The `cache` job saves two, weekly and on a Go dependency bump: the Go build and module caches
 (`~/.cache/go-build`, `~/go/pkg/mod`; key `go-<os>-<go version>-<run id>`) and golangci-lint's analysis
-(`~/.cache/golangci-lint`; key `golangci-lint-<os>-<linter version>-<run id>`). It starts cold, so old modules do not pile
-up, and saves also after a failing verify, but only on `main` and only when verify ran. `ci.yml` restores the newest entry
-by the key's prefix, even when the PR's `go.sum` differs, and never saves, so a PR cannot poison what other PRs read. It
-restores before `make tools`, since unpacking over downloaded modules fails. It then touches the files of
-`~/.cache/go-build`: Go deletes entries unused for 5 days, and a restored file keeps its saved time.
-Keep the prefixes and the `path` lists of both workflows the same, in the same order, or the restore never hits. A golangci-lint bump leaves PRs without the lint
-cache until the next `weekly` run, and GitHub evicts a cache nobody read for 7 days: a PR then runs cold, which is no
-failure. npm is not cached, and `release.yml` uses no cache at all.
+(`~/.cache/golangci-lint`; key `golangci-lint-<os>-<linter version>-<run id>`). It starts cold, so old modules do not
+pile up, and saves also after a failing verify, but only on `main` and only when verify ran. `ci.yml` restores the
+newest entry by the key's prefix, even when the PR's `go.sum` differs, and never saves, so a PR cannot poison what other
+PRs read. It restores before `make tools`, since unpacking over downloaded modules fails. It then touches the files of
+`~/.cache/go-build`: Go deletes entries unused for 5 days, and a restored file keeps its saved time. Keep the prefixes
+and the `path` lists of both workflows the same, in the same order, or the restore never hits. A golangci-lint bump
+leaves PRs without the lint cache until the next `weekly` run, and GitHub evicts a cache nobody read for 7 days: a PR
+then runs cold, which is no failure. npm is not cached, and `release.yml` uses no cache at all.
 
 Every workflow pins each action `uses:` to a full commit SHA with its version in a
 comment, checks out with `persist-credentials: false`, and grants write permissions per job (`release.yml`), never for

@@ -131,7 +131,7 @@ Keep these build decisions:
   Linux build. The `file` check above catches this.
 - The counter-example: codex uses the CGO SQLite driver, so its release is linux/amd64 only and inherits the build
   runner's glibc.
-- **`GOAMD64` v1 and v3 only**: v4 does not start on CPUs without AVX-512.
+- **`GOAMD64` v1 and v3 on Linux and Windows, v2 and v3 on macOS**: v4 does not start on CPUs without AVX-512.
 - **`-s -w` plus `-X <module>/app/metainfo.{Version,BuildTime,ShaVer}`** in every build. Update the path after
   renaming the module.
 
@@ -152,7 +152,9 @@ Options for the release:
 - **Drop the macOS builds** if nobody needs them. Saves the most expensive job by far; gives up the Mac downloads.
   The template keeps it on a macOS runner, which costs a public repo nothing. Delete the `darwin` job of `release.yml`
   and `.goreleaser-darwin.yaml`, and take both `darwin/*` entries out of `VULN_PLATFORMS` in the `Makefile`. Keep the
-  `*_SHA256_darwin_*` pins there: `make tools` needs them on a developer's Mac.
+  `*_SHA256_darwin_*` pins there: `make tools` needs them on a developer's Mac. Then correct the comments in
+  `release.yml`, `.goreleaser.yaml`, the `Makefile` and `app/metainfo/meta.go` that name the macOS job or
+  `.goreleaser-darwin.yaml`.
 - **Drop the Windows build** if nobody needs it. Saves build time in the `linux` job and one platform of each
   `make vuln`; gives up the Windows downloads. The template keeps it in the `linux` job: pure Go cross-compiles, so
   it needs no runner of its own. Delete the `windows` build of `.goreleaser.yaml` and take `windows/amd64` out of
@@ -183,9 +185,9 @@ Options for the checks:
   per run, and CI waits while yours is off. The template uses `ubuntu-latest`, which has the cgo and gcc that `-race`
   needs; on your own machine you maintain them. If it keeps its disk between runs, delete the same four cache steps of
   `ci.yml` as above: the Go caches are already there, and unpacking over the read-only files of `~/go/pkg/mod` fails.
-  Then also drop the `cache` job of `weekly.yml` (see the option above), or keep it without its two save steps, only as
-  the weekly check of `main`. Never use a self-hosted runner on a repo that may take PRs from forks: a PR runs its own
-  code on your machine.
+  Then also drop the `cache` job of `weekly.yml` (see the option above), or keep it only as the weekly check of
+  `main`, without its two save steps and the step that reads the golangci-lint version. Never use a self-hosted runner
+  on a repo that may take PRs from forks: a PR runs its own code on your machine.
 
 Keep these when you add checks or workflows:
 

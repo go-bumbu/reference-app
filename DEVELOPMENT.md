@@ -50,12 +50,12 @@ make verify         # the full check: tests, license check, lint, secret scan, c
 Run `make check` while you work: it runs `tidy-check`, `lint`, `make test` and the fast UI gates (`ui-lint`,
 `ui-fmt-check`, `ui-type-check`, `ui-test`), the gates that catch most failures. The UI gates need `make ui-prepare`
 once.
-Run `make verify` before opening a PR. It runs every check and fails at the end if any failed, so one run
-reports all of them. CI runs the same `make verify` on every PR (the `ci` workflow: `make tools`,
-`make ui-prepare`, `make verify`, then `make secrets-range BASE=HEAD^1`, the commits of the PR's merge commit that the
-base branch does not have, so a secret added and removed again inside the branch fails too), so it runs exactly the local checks; it does not run Postgres. A merge to `main` is not re-checked;
-the `weekly` workflow runs `make verify` on `main` once a week and after a Go dependency bump, and saves the caches the PRs restore. See
-[docs/agents/testing.md](docs/agents/testing.md).
+Run `make verify` before opening a PR. It runs every check and fails at the end if any failed, so one run reports all of
+them. CI runs the same `make verify` on every PR (the `ci` workflow: `make tools`, `make ui-prepare`, `make verify`,
+then `make secrets-range BASE=HEAD^1`, the commits of the PR's merge commit that the base branch does not have, so a
+secret added and removed again inside the branch fails too), so it runs exactly the local checks; it does not run
+Postgres. A merge to `main` is not re-checked; the `weekly` workflow runs `make verify` on `main` once a week and after
+a Go dependency bump, and saves the caches the PRs restore. See [docs/agents/testing.md](docs/agents/testing.md).
 
 ## Tools
 

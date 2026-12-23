@@ -15,8 +15,8 @@ jobs:
   linux:
     name: linux + windows
     runs-on: ubuntu-latest
-    # Both jobs together take 5 to 12 minutes; a hung run is cut short instead
-    # of holding a runner for the default 6 hours. Keep the limit well above the
+    # One job takes about 1 to 5 minutes; a hung run is cut short instead of
+    # holding a runner for the default 6 hours. Keep the limit well above the
     # real time: a release cut halfway can stay half published.
     timeout-minutes: 20
     permissions:
