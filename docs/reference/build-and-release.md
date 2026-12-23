@@ -137,25 +137,29 @@ Keep these build decisions:
 
 ## On a private repo
 
-reference-app is public, so its CI minutes are free. On a private repo every job bills, and a macOS runner costs far
-more than a Linux one. The defaults still work there. These are the options you have, each with what it saves and
-what it gives up. When you take one, update your own `docs/agents/` in the same change.
+reference-app is public, so its CI minutes are free. On a private repo every job counts against the plan's monthly
+allowance and bills once that is used up, and a macOS runner costs far more than a Linux one. The defaults still work
+there. These are the options you have, each with what it saves, what it gives up and why the template chose its default.
+When you take one, update your own `docs/agents/` in the same change.
 
 **`main` may be unprotected.** Branch protection and rulesets need a paid GitHub plan on a private repo, so on a free
 plan you cannot enforce the "Protect `main`" rule above. Pay for the plan, or keep the rule by agreement: no direct
-pushes, and merge only a green, up-to-date PR. That saves the plan, but nothing stops a mistake from reaching `main`
-until the weekly `make verify` or `make tag` finds it.
+pushes, and merge only a green, up-to-date PR. That saves the plan, but nothing stops a mistake from reaching `main`,
+and nothing notices it until the next PR, the weekly run or `make tag`.
 
 Options for the release:
 
 - **Drop the macOS builds** if nobody needs them. Saves the most expensive job by far; gives up the Mac downloads.
-  Delete the `darwin` job of `release.yml` and `.goreleaser-darwin.yaml`, and take both `darwin/*` entries out of
-  `VULN_PLATFORMS` in the `Makefile`. Keep the `*_SHA256_darwin_*` pins there: `make tools` needs them on a
-  developer's Mac.
+  The template keeps it on a macOS runner, which costs a public repo nothing. Delete the `darwin` job of `release.yml`
+  and `.goreleaser-darwin.yaml`, and take both `darwin/*` entries out of `VULN_PLATFORMS` in the `Makefile`. Keep the
+  `*_SHA256_darwin_*` pins there: `make tools` needs them on a developer's Mac.
 - **Drop the Windows build** if nobody needs it. Saves build time in the `linux` job and one platform of each
-  `make vuln`; gives up the Windows downloads. Delete the `windows` build of `.goreleaser.yaml` and take
-  `windows/amd64` out of `VULN_PLATFORMS`.
+  `make vuln`; gives up the Windows downloads. The template keeps it in the `linux` job: pure Go cross-compiles, so
+  it needs no runner of its own. Delete the `windows` build of `.goreleaser.yaml` and take `windows/amd64` out of
+  `VULN_PLATFORMS`. Then rename the `linux + windows` job in `release.yml`, and correct the comments there and in the
+  `Makefile` that name Windows.
 - **Drop the `GOAMD64` v3 builds.** Saves one build per operating system; gives up the binaries tuned for newer CPUs.
+  The template adds v3 to the baseline because v2 gains little over v1, and v4 does not start on many consumer CPUs.
   First check which `.deb` your servers install, because the v3 build has its own.
   - Linux: delete the `linux-opt` build and its entry in the `ids` of `nfpms`. The container image does not use it.
   - Windows and macOS: take `v3` out of the build's `goamd64` list. On macOS, v2 stays as the amd64 build.
@@ -163,19 +167,23 @@ Options for the release:
 Options for the checks:
 
 - **Run PRs without `-race`.** Saves part of `make test` on every PR; CI no longer finds a data race before the
-  merge, only a local run or `make tag` does. The template keeps `-race`, and this is an option, not a recommendation.
-  Run `make verify GO_TEST_FLAGS=-shuffle=1` in `ci.yml` and in the `cache` job of `weekly.yml`: Go caches builds with
-  and without `-race` separately, so the two must match.
+  merge, only a local run or `make tag` does. The template keeps `-race` because the PR run is the same `make verify` as
+  a local one, and the merge is not re-checked. This is an option, not a recommendation. Run
+  `make verify GO_TEST_FLAGS=-shuffle=1` in `ci.yml` and in the `cache` job of `weekly.yml`: Go caches builds with and
+  without `-race` separately, so the two must match.
 - **Change the cron of `weekly.yml`.** A tighter one reports a new CVE sooner, but runs all four jobs more often. A
   looser one saves runs, but reports a CVE later, re-checks `main` less often and leaves more PRs with cold caches.
-  `make tag` scans before every release either way.
+  The template runs weekly to keep the billed minutes low; `make tag` scans before every release either way.
 - **Drop the `cache` job** if few PRs would use it: it pays off once about two PRs a week read the caches. Saves a full
   `make verify` a week and after each dependency bump; gives up warm caches on PRs and the weekly check of `main`,
-  which matters more when `main` is unprotected. Delete the job, and in `ci.yml` the two restore steps, the step that
-  touches the build cache and the one that reads the golangci-lint version, which have no other use.
+  which matters more when `main` is unprotected. The template has it because a cache a PR saves helps no other PR.
+  Delete the job, and in `ci.yml` the two restore steps, the step that touches the build cache and the one that reads
+  the golangci-lint version, which have no other use.
 - **Use a self-hosted runner** (`runs-on`) for a heavy suite. Saves GitHub's runner minutes; gives up a clean machine
-  per run, and CI waits while yours is off. You maintain it, including the C compiler that `-race` needs. Never use one
-  on a repo that may take PRs from forks: a PR runs its own code on your machine.
+  per run, and CI waits while yours is off. The template uses `ubuntu-latest`, which has the cgo and gcc that `-race`
+  needs; on your own machine you maintain them. If it keeps its disk between runs, delete the same four cache steps of
+  `ci.yml` as above: the Go caches are already there, and unpacking over the read-only files of `~/go/pkg/mod` fails.
+  Never use one on a repo that may take PRs from forks: a PR runs its own code on your machine.
 
 Keep these when you add checks or workflows:
 
@@ -183,8 +191,9 @@ Keep these when you add checks or workflows:
   the setup. Add a check to `make verify` instead of adding a job. This gives up a separate status per check on the
   PR, and checks running side by side.
 - **`timeout-minutes` on every job, and the `concurrency` cancel of `ci.yml`** on every workflow that runs on PRs.
-  They save the time of hung and outdated runs. They give up only the result of an outdated push, and you must raise a
-  limit when a job outgrows it.
+  Give each workflow its own prefix in `group` (`ci-` is the one of `ci.yml`): group names are shared by the whole
+  repo, so two workflows with the same group cancel each other. The timeout and the cancel save the time of hung and
+  outdated runs. They give up only the result of an outdated push, and you must raise a limit when a job outgrows it.
 
 ## Debian package (`zarf/packaging/`, nfpm through goreleaser)
 
