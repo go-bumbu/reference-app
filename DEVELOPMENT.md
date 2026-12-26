@@ -95,8 +95,8 @@ make run-ui         # build the web UI, then start the service with it embedded 
 make clean          # delete dist/ and the local database, demo data included
 ```
 
-The sample config listens on <http://localhost:8081>, with the observability server (`/metrics`, `/health`,
-`/ready`) on `localhost:9090`. It uses SQLite under `zarf/appData/`. `make run` starts it in `Auth.Method: proxy`
+The sample config listens on <http://localhost:8081>. The observability server (`/metrics`, `/health`, `/ready`)
+is off; set `Observability.Enabled: true` to serve it on `localhost:9090`. It uses SQLite under `zarf/appData/`. `make run` starts it in `Auth.Method: proxy`
 (API keys on), for the Vite dev server to sign you in; `make run-ui` (or `make run RUN_AUTH=none`) uses `none`, so
 every request is user `admin` of tenant `default` without a proxy.
 
