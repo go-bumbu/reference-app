@@ -17,7 +17,7 @@ Server:
 # Observability endpoints (metrics, health, ready). Off by default; when enabled,
 # keep it off the public interface.
 Observability:
-  Enabled: true
+  Enabled: false
   Port: 9090
   BindIp: "localhost"
 

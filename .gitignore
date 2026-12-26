@@ -47,3 +47,5 @@ cover.out
 cover.html
 # coverage report of `make ui-coverage`
 webui/coverage/
+# local superpowers specs and plans
+docs/superpowers/
